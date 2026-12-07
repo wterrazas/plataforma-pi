@@ -36,7 +36,7 @@ Use `CHROMIUM_PATH` caso o executável esteja em outro caminho. O roteiro percor
 
 ## Candidato para revisão
 
-[Abrir o protótipo privado no Sites](https://plataforma-pix-andamento.time-de-dese-5242.chatgpt.site/prototipo/index.html#/). Os cenários abaixo usam registros demonstrativos.
+[Abrir o protótipo privado no Sites](https://plataforma-pix-prototipo.time-de-dese-5242.chatgpt.site/). Os cenários abaixo usam registros demonstrativos.
 
 | Cenário | Como conferir | Resultado esperado |
 | --- | --- | --- |

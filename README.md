@@ -17,7 +17,7 @@ A aplicação usa rotas por fragmento e pode ser servida por hospedagem estátic
 ## Continuidade
 
 - [Escopo do protótipo e critérios](docs/prototipo.md)
-- [Candidato navegável para revisão](https://plataforma-pix-andamento.time-de-dese-5242.chatgpt.site/prototipo/index.html#/)
+- [Candidato navegável para revisão](https://plataforma-pix-prototipo.time-de-dese-5242.chatgpt.site/)
 - [Painel no Sites](https://plataforma-pix-andamento.time-de-dese-5242.chatgpt.site)
 - [Dados de andamento](painel/andamento.json)
 

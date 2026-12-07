@@ -2,6 +2,7 @@
   "updated": "2026-12-07",
   "next": "Revisar o protótipo publicado, fechar os critérios de aceite restantes e registrar a aprovação explícita.",
   "history": [
+    "Protótipo Angular disponibilizado em Site privado próprio, com acesso direto pelo painel.",
     "Candidato para revisão com calendário, coortes, pivô, funil, rastreamento avançado, fila de relatórios e verificação em navegador.",
     "Cobertura navegável das áreas principais, com 11 rotas Angular e fluxos sintéticos verificados no Chromium.",
     "Início do repositório Angular, consulta de transações por Request-ID e ficha técnica com dados sintéticos."
@@ -132,5 +133,6 @@
         ]
       ]
     }
-  ]
+  ],
+  "prototypeUrl": "https://plataforma-pix-prototipo.time-de-dese-5242.chatgpt.site/"
 }

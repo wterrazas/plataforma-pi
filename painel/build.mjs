@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 
 const out = resolve(process.argv[2] ?? 'dist/painel');
 const preview = process.argv[3];
-const previewPath = '/prototipo/index.html#/';
 const data = JSON.parse(readFileSync(new URL('./andamento.json', import.meta.url)));
 if (data.phases.reduce((total, phase) => total + phase.weight, 0) !== 100 ||
     data.phases.some(phase => !phase.checks.length)) {
@@ -16,6 +15,7 @@ const escaped = value => String(value).replace(/[&<>"]/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
 })[char]);
 
+const previewPath = data.prototypeUrl ?? (preview ? '/prototipo/index.html#/' : null);
 const phases = data.phases.map(phase => {
   const total = phase.checks.reduce((sum, [, , weight = 1]) => sum + weight, 0);
   const done = phase.checks.reduce((sum, [, verified, weight = 1]) => sum + (verified ? weight : 0), 0);
@@ -63,7 +63,7 @@ writeFileSync(resolve(out, 'index.html'), `<!doctype html>
       <div class="progress-metric">Progresso do projeto<strong>${percent(overall)}</strong></div>
       <div class="progress-metric">Protótipo navegável<strong>${percent(phases[1].ratio)}</strong></div>
     </div>
-    ${preview ? `<p><a href="${previewPath}">Abrir protótipo para revisão</a></p>` : ''}
+    ${previewPath ? `<p><a href="${escaped(previewPath)}">Abrir protótipo para revisão</a></p>` : ''}
     <p>Próxima entrega: ${escaped(data.next)}</p>
     <p>A aprovação explícita do protótipo libera o início das funcionalidades reais.</p>
   </section>
