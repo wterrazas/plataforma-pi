@@ -1,6 +1,5 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DemoAccess, profileLanding } from './access';
 import { calendarWindows, withinCalendar } from './calendar';
 import { DemoOperations } from './operations';
 import { formatBRL, formatDate, SyntheticTransactions, TraceEvent } from './transactions';
@@ -9,42 +8,11 @@ import { formatBRL, formatDate, SyntheticTransactions, TraceEvent } from './tran
   imports: [RouterLink],
   template: `
     <section class="card pad">
-      <h1>Visão geral</h1>
-      <p>Acompanhe liquidações e investigue operações sem confirmação financeira.</p>
-      <div class="grid stats">
-        <div class="card stat"><span>Operações simuladas</span><div class="value">{{ total }}</div></div>
-        <div class="card stat"><span>Resultado desconhecido</span><div class="value">{{ unknown }}</div>
-          <a routerLink="/transacoes" [queryParams]="{status: 'Desconhecida'}">Investigar operações</a>
-        </div>
-        <div class="card stat"><span>Liquidadas</span><div class="value">{{ settled }}</div>
-          <a routerLink="/transacoes" [queryParams]="{status: 'Liquidada'}">Ver liquidações</a>
-        </div>
-      </div>
-      <div class="actions">
-        <a class="btn" routerLink="/transacoes">Consultar transações</a>
-        <a class="btn secondary" [routerLink]="landing().path">{{ landing().label }}</a>
-      </div>
-    </section>
-  `,
-})
-export class Overview {
-  private readonly access = inject(DemoAccess);
-  protected readonly landing = computed(() => profileLanding[this.access.profile()]);
-
-  private readonly records = inject(SyntheticTransactions).records;
-  protected readonly total = this.records.length;
-  protected readonly unknown = this.records.filter(record => record.status === 'Desconhecida').length;
-  protected readonly settled = this.records.filter(record => record.status === 'Liquidada').length;
-}
-
-@Component({
-  imports: [RouterLink],
-  template: `
-    <section class="card pad">
       <h1>Transações</h1>
-      @if (mes() || entidade() || status() || recebedor() || janela()) {
+      @if (mes() || entidade() || status() || recebedor() || janela() || data()) {
         <p>Contexto: {{ mes() || 'todos os meses' }} · {{ status() || 'todos os resultados' }}
           @if (entidade()) { · Pagador {{ entidade() }} }
+          @if (data()) { · {{ data() }} }
           @if (recebedor()) { · Recebedor {{ recebedor() }} }
           @if (janela() && janela() !== 'todos') { · {{ windowLabel() }} }
           @else if (dia()) { · Até o dia {{ dia() }} }
@@ -54,7 +22,7 @@ export class Overview {
       <div class="actions">
         <div class="field">
           <label for="busca">Operação ou Request-ID</label>
-          <input #search id="busca" name="busca" type="search" autocomplete="off" spellcheck="false"
+          <input #search id="busca" name="busca" type="search" autocomplete="off" spellcheck="false" [value]="query()"
                  (input)="query.set(search.value); page.set(0)">
         </div>
         <div class="field"><label for="status-filter">Resultado financeiro</label>
@@ -93,6 +61,7 @@ export class Overview {
 export class TransactionSearch {
   private readonly records = inject(SyntheticTransactions).records;
   readonly mes = input<string>();
+  readonly data = input<string>();
   readonly dia = input<string>();
   readonly status = input<string>();
   readonly entidade = input<string>();
@@ -102,7 +71,8 @@ export class TransactionSearch {
   protected readonly currency = formatBRL;
   protected readonly date = formatDate;
   protected readonly asDate = (value: string) => new Date(value);
-  protected readonly query = signal('');
+  readonly busca = input<string>();
+  protected readonly query = linkedSignal(() => this.busca() ?? '');
   protected readonly filter = signal('');
   protected readonly page = signal(0);
   protected readonly filtered = computed(() => {
@@ -110,6 +80,7 @@ export class TransactionSearch {
     const status = this.filter() || this.status();
     return this.records.filter(record =>
       (!this.mes() || record.date.startsWith(this.mes()!)) &&
+      (!this.data() || record.date === this.data()) &&
       withinCalendar(record.date, this.janela() ?? 'todos', Number(this.dia()) || 31) &&
       (!this.recebedor() || record.recipient === this.recebedor()) &&
       (!this.entidade() || record.payer === this.entidade()) &&

@@ -28,3 +28,18 @@ body.dark { color-scheme: dark; }
 .relationships { grid-template-columns: minmax(5rem, max-content) 1fr; align-items: center; }
 .relationships dd { display: flex; align-items: center; gap: 8px; }
 .relationships meter { width: min(45%, 10rem); }
+@font-face { font-family: "bootstrap-icons"; src: url("../public/modelo-ui/bootstrap-icons.woff2") format("woff2"); font-display: block; }
+.bi { display: inline-block; flex: none; font: normal 16px/1 "bootstrap-icons"; }
+.bi-arrow-left-right::before { content: "\f12b"; }
+.bi-bell::before { content: "\f18a"; }
+.bi-diagram-3::before { content: "\f2ee"; }
+.bi-file-earmark-bar-graph::before { content: "\f35a"; }
+.bi-gear::before { content: "\f3e5"; }
+.bi-list::before { content: "\f479"; }
+.bi-moon::before { content: "\f497"; }
+.bi-search::before { content: "\f52a"; }
+.bi-shield-exclamation::before { content: "\f530"; }
+.bi-shield-lock::before { content: "\f538"; }
+.bi-speedometer2::before { content: "\f580"; }
+.bi-activity::before { content: "\f66b"; }
+.bi-graph-up-arrow::before { content: "\f673"; }

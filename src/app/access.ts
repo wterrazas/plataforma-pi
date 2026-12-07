@@ -11,18 +11,6 @@ export class DemoAccess {
   readonly profile = signal<Profile>('Operações');
 }
 
-export const workspaces = [
-  { path: 'inteligencia', title: 'Inteligência transacional' },
-  { path: 'entidades', title: 'Entidades e relacionamentos' },
-  { path: 'fraudes', title: 'Fraudes e regras' },
-  { path: 'seguranca', title: 'Segurança de APIs' },
-  { path: 'performance', title: 'Performance e qualidade' },
-  { path: 'investigacoes', title: 'Alertas e investigações' },
-  { path: 'relatorios', title: 'Relatórios' },
-  { path: 'administracao', title: 'Administração e auditoria' },
-] as const;
-
-
 export const profileLanding: Record<Profile, { path: string; label: string }> = {
   'Operações': { path: '/transacoes', label: 'Consultar operações' },
   'Desenvolvimento': { path: '/transacoes/PIX-SIM-001', label: 'Examinar jornada técnica' },

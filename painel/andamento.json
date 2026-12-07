@@ -2,6 +2,7 @@
   "updated": "2026-12-07",
   "next": "Revisar o protótipo publicado, fechar os critérios de aceite restantes e registrar a aprovação explícita.",
   "history": [
+    "Dashboard Pix com indicadores por período, gráfico de evolução, rosca de resultados e navegação lateral por seções, seguindo o modelo-ui.",
     "Protótipo Angular disponibilizado em Site privado próprio, com acesso direto pelo painel.",
     "Candidato para revisão com calendário, coortes, pivô, funil, rastreamento avançado, fila de relatórios e verificação em navegador.",
     "Cobertura navegável das áreas principais, com 11 rotas Angular e fluxos sintéticos verificados no Chromium.",

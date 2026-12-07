@@ -1,0 +1,27 @@
+:host { display: block; --chart-total: #2f368e; --chart-settled: #27bc94; --chart-rejected: #f5ad47; --chart-unknown: #d8e2ef; }
+:host-context(body.dark) { --chart-total: var(--primary); }
+.hero { overflow: hidden; }
+.hero .eyebrow { color: var(--primary); margin-top: 0; }
+.hero h1 { font-size: clamp(1.55rem, 3vw, 1.8rem); margin: 0; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.stats .card { margin-top: 0; }
+.stat a, .status-list a, .trend-data a { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
+.stat .value { font-variant-numeric: tabular-nums; }
+.stat p { margin: 4px 0 0; font-size: 12px; }
+.liquidation-progress { display: block; width: 100%; height: 9px; }
+.dash .card { min-width: 0; }
+.head h2 { margin: 0; }
+.legend { color: var(--text); flex-wrap: wrap; }
+.bullet { display: inline-block; width: 9px; height: 9px; margin-inline-end: 6px; border-radius: 50%; background: var(--chart-total); }
+.bullet.liquidated { background: var(--chart-settled); border-radius: 1px; }
+.bullet.rejected { background: var(--chart-rejected); }
+.bullet.unknown { background: var(--chart-unknown); }
+.trend { display: block; width: 100%; height: 204px; margin-top: 12px; }
+.trend-data summary { width: fit-content; padding-block: 5px; cursor: pointer; }
+.status-list { list-style: none; padding: 0; margin-bottom: 0; }
+.status-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+.status-list li > span { white-space: nowrap; }
+.sample-note { font-size: 12px; }
+@media (max-width: 390px) {
+  .head { flex-wrap: wrap; }
+}

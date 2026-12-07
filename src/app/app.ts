@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
-import { DemoAccess, profiles, workspaces, Profile } from './access';
+import { DemoAccess, profiles, Profile } from './access';
 import { DOCUMENT } from '@angular/common';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-root',
@@ -14,7 +14,33 @@ export class App {
   protected readonly menuOpen = signal(false);
   protected readonly access = inject(DemoAccess);
   protected readonly profiles = profiles;
-  protected readonly workspaces = workspaces;
+  private readonly router = inject(Router);
+  protected readonly sections = [
+    { title: 'Visão geral', items: [
+      { path: '/', title: 'Dashboard', icon: 'bi-speedometer2' },
+    ] },
+    { title: 'Operações Pix', items: [
+      { path: '/transacoes', title: 'Transações', icon: 'bi-arrow-left-right' },
+      { path: '/inteligencia', title: 'Inteligência transacional', icon: 'bi-graph-up-arrow' },
+      { path: '/entidades', title: 'Entidades e relacionamentos', icon: 'bi-diagram-3' },
+      { path: '/performance', title: 'Performance e qualidade', icon: 'bi-activity' },
+    ] },
+    { title: 'Risco e segurança', items: [
+      { path: '/fraudes', title: 'Fraudes e regras', icon: 'bi-shield-exclamation' },
+      { path: '/seguranca', title: 'Segurança de APIs', icon: 'bi-shield-lock' },
+      { path: '/investigacoes', title: 'Alertas e investigações', icon: 'bi-bell' },
+    ] },
+    { title: 'Gestão', items: [
+      { path: '/relatorios', title: 'Relatórios', icon: 'bi-file-earmark-bar-graph' },
+      { path: '/administracao', title: 'Administração e auditoria', icon: 'bi-gear' },
+    ] },
+  ];
+
+  protected searchTransactions(event: SubmitEvent, search: HTMLInputElement): void {
+    event.preventDefault();
+    const query = search.value.trim();
+    void this.router.navigate(['/transacoes'], { queryParams: query ? { busca: query } : {} });
+  }
 
   protected selectProfile(value: string): void {
     const profile = profiles.find((entry): entry is Profile => entry === value);

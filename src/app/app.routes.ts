@@ -1,7 +1,8 @@
+import { Overview } from './dashboard';
 import { Routes } from '@angular/router';
 import { Analytics, Entities } from './analysis';
 import { Administration, Cases, FraudRules, Reports, ServiceHealth } from './operational-views';
-import { Overview, TransactionDetail, TransactionSearch } from './views';
+import { TransactionDetail, TransactionSearch } from './views';
 
 export const routes: Routes = [
   { path: '', component: Overview, title: 'Visão geral | Plataforma Pix' },

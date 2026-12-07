@@ -1,0 +1,83 @@
+<section class="card hero">
+  <p class="eyebrow">Monitoramento de operações Pix</p>
+  <h1>Bem-Vindo à Plataforma Pix</h1>
+  <p>Acompanhe liquidações, compare resultados e investigue operações sem confirmação financeira.</p>
+  <div class="hero-actions">
+    <a class="btn" routerLink="/transacoes">Consultar transações</a>
+    <a class="btn secondary" routerLink="/inteligencia">Comparar períodos</a>
+    @if (landing().path !== '/transacoes' && landing().path !== '/inteligencia') {
+      <a class="btn secondary" [routerLink]="landing().path">{{ landing().label }}</a>
+    }
+  </div>
+</section>
+
+<section class="grid stats" aria-label="Indicadores do período">
+  <article class="card stat">
+    <span>Transações registradas</span><div class="value">{{ total() }}</div>
+    <a routerLink="/transacoes" [queryParams]="{mes: month() || null}">Ver transações no período</a>
+  </article>
+  <article class="card stat">
+    <span>Volume liquidado</span><div class="value">{{ currency.format(settledValue()) }}</div>
+    <a routerLink="/transacoes" [queryParams]="{mes: month() || null, status: 'Liquidada'}">{{ settled().count }} liquidadas</a>
+  </article>
+  <article class="card stat">
+    <span>Taxa de liquidação</span><div class="value">{{ percent.format(settled().share) }}</div>
+    <progress class="liquidation-progress" [value]="settled().count" [max]="total() || 1" aria-label="Taxa de liquidação"></progress>
+    <p>{{ settled().count }} de {{ total() }} operações</p>
+  </article>
+  <article class="card stat">
+    <span>Resultado desconhecido</span><div class="value">{{ unknown().count }}</div>
+    <a routerLink="/transacoes" [queryParams]="{mes: month() || null, status: 'Desconhecida'}">Investigar operações</a>
+  </article>
+</section>
+
+<div class="grid dash">
+  <section class="card" aria-labelledby="trend-title">
+    <div class="head">
+      <h2 id="trend-title">Evolução das transações</h2>
+      <select class="select" aria-label="Período do dashboard" #period (change)="month.set(period.value)">
+        <option value="">Toda a amostra</option>
+        @for (entry of months; track entry) {
+          <option [value]="entry">{{ displayMonth(entry) }}</option>
+        }
+      </select>
+    </div>
+    <div class="pad">
+      <div class="legend" aria-hidden="true">
+        <span><i class="bullet total"></i> Registradas</span><span><i class="bullet liquidated"></i> Liquidadas</span>
+      </div>
+      <canvas #trend class="trend" aria-hidden="true"></canvas>
+      <details class="trend-data">
+        <summary>Ver dados do gráfico</summary>
+        <table>
+          <thead><tr><th scope="col">Data</th><th scope="col">Registradas</th><th scope="col">Liquidadas</th></tr></thead>
+          <tbody>
+            @for (row of trendData(); track row.date) {
+              <tr><th scope="row"><a routerLink="/transacoes" [queryParams]="{data: row.date}">{{ row.label }}</a></th>
+                <td>{{ row.total }}</td><td>{{ row.settled }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </details>
+      <p class="sample-note">Dados sintéticos. O gráfico exibe os dias com registros na amostra.</p>
+    </div>
+  </section>
+  <section class="card" aria-labelledby="status-title">
+    <div class="head"><h2 id="status-title">Resultado financeiro</h2></div>
+    <div class="pad">
+      <div class="ring" [style.background]="ring()" aria-hidden="true">
+        <div><strong>{{ total() }}</strong><small>transações</small></div>
+      </div>
+      <ul class="status-list">
+        @for (status of statuses(); track status.value) {
+          <li>
+            <a routerLink="/transacoes" [queryParams]="{mes: month() || null, status: status.value}">
+              <i class="bullet" [class]="status.color" aria-hidden="true"></i>{{ status.name }}
+            </a>
+            <span>{{ status.count }} · <strong>{{ percent.format(status.share) }}</strong></span>
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+</div>

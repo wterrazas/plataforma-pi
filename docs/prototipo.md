@@ -4,7 +4,7 @@ O protótipo usa seis operações sintéticas de outubro e novembro de 2026. Cas
 
 | Área | Rota | Fluxo disponível | Seções do prompt |
 | --- | --- | --- | --- |
-| Visão geral | `/#/` | Indicadores com navegação para busca filtrada | 4, 13 |
+| Visão geral | `/#/` | Hero, quatro indicadores, evolução diária, resultado financeiro e busca filtrada | 4, 13 |
 | Transações | `/#/transacoes` | Busca por ID ou Request-ID, filtros, paginação e contexto analítico | 7–10 |
 | Ficha técnica | `/#/transacoes/:id` | Linha do tempo, árvore, sequência, waterfall, JSON/XML, comparação, retentativas, correlação inferida e evidência | 7–10 |
 | Inteligência | `/#/inteligencia` | Comparação mensal, calendário, pivô por pagador, coortes, funil e acesso aos registros | 11–13 |
@@ -15,6 +15,10 @@ O protótipo usa seis operações sintéticas de outubro e novembro de 2026. Cas
 | Alertas e investigações | `/#/investigacoes` | Fila, filtro, atualização de situação e nota em diálogo, evidência e vínculo deduplicado por operação | 19 |
 | Relatórios | `/#/relatorios` | CSV sintético por mês, fila assíncrona simulada, falha, nova tentativa e auditoria | 21 |
 | Administração e auditoria | `/#/administracao` | Retenção demonstrativa, edição por administrador e leitura por auditor | 24 |
+
+## Dashboard
+
+O filtro por mês controla os quatro indicadores e os dois gráficos. Transações registradas contam operações distintas. O volume soma apenas as liquidações confirmadas em BRL. A taxa divide as liquidações por todas as operações da janela, incluindo as de resultado desconhecido. A rosca traz a contagem e o percentual de cada resultado financeiro com acesso à consulta filtrada. O gráfico de evolução mostra os dias com registros e oferece uma tabela acessível com links por data. A busca do cabeçalho aceita o identificador da operação ou Request-ID.
 
 ## Verificação em navegador
 
