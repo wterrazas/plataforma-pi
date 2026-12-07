@@ -32,9 +32,12 @@ def run(browser):
         ("Waterfall", "1000 ms"),
     ]:
         page.get_by_label("Visualização").select_option(mode)
-        expect(page.get_by_text(evidence, exact=False)).to_be_visible()
+        expect(page.get_by_text(evidence, exact=False).first).to_be_visible()
     page.get_by_text("Requests e responses sintéticos").click()
     expect(page.get_by_text('"simulated": true', exact=False).first).to_be_visible()
+    page.get_by_label("Formato", exact=True).select_option("xml")
+    page.get_by_label("Filtrar trechos pelo Request-ID").fill("REQ-SIM-203")
+    expect(page.get_by_text('<request id="REQ-SIM-203" />', exact=False)).to_be_visible()
     page.get_by_label("Operação de referência").select_option("PIX-SIM-001")
     expect(page.get_by_text("Diferença de valor", exact=False)).to_be_visible()
     page.get_by_role("button", name="Vincular evidência ao caso").click()
@@ -60,6 +63,17 @@ def run(browser):
     page.get_by_role("link", name="Voltar às transações").click()
     expect(page.get_by_role("status")).to_have_text("1 operação encontrada")
 
+    nav.get_by_role("link", name="Inteligência transacional").click()
+    page.get_by_label("Calendário", exact=True).select_option("ultimo")
+    expect(page.get_by_text("Sem operações nessa janela.")).to_be_visible()
+    page.get_by_label("Calendário", exact=True).select_option("quinto")
+    page.get_by_label("Análise", exact=True).select_option("funnel")
+    expect(page.get_by_text("Recebidas: 6")).to_be_visible()
+    page.get_by_label("Análise", exact=True).select_option("cohort")
+    expect(page.get_by_role("columnheader", name="Recorrentes")).to_be_visible()
+    page.get_by_role("link", name="Novembro de 2026").click()
+    expect(page.get_by_role("status")).to_have_text("3 operações encontradas")
+
     nav.get_by_role("link", name="Entidades e relacionamentos").click()
     page.get_by_label("Pagador sintético").select_option("BETA")
     page.get_by_role("link", name="Consultar operações do pagador").click()
@@ -68,6 +82,7 @@ def run(browser):
     nav.get_by_role("link", name="Fraudes e regras").click()
     page.get_by_label("Nome da regra").fill("Revisão de valores")
     page.get_by_label("Limite em reais").fill("300")
+    page.get_by_label("Resultado exigido").select_option("Rejeitada")
     page.get_by_role("button", name="Criar regra simulada").click()
     page.get_by_role("button", name="Testar Revisão de valores").click()
     expect(page.get_by_role("status")).to_have_text("1 sinal em 6 operações.")
@@ -91,11 +106,21 @@ def run(browser):
         records = list(csv.DictReader(file))
     assert len(records) == 3 and all(row["data"].startswith("2026-11") for row in records)
 
+    page.get_by_role("button", name="Simular falha da geração").click()
+    expect(page.get_by_text("Falhou", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Gerar novamente 1").click()
+    expect(page.get_by_role("link", name="Baixar relatório 2")).to_be_visible()
+
     nav.get_by_role("link", name="Administração e auditoria").click()
     expect(page.get_by_role("status")).to_contain_text("Acesso restrito")
     page.get_by_label("Perfil simulado").select_option("Auditoria")
     expect(page.get_by_text("Exportação CSV sintética")).to_be_visible()
     expect(page.get_by_text("CASO-01 atualizado")).to_be_visible()
+
+    page.get_by_label("Perfil simulado").select_option("Administração")
+    page.get_by_label("Retenção dos relatórios").select_option("90")
+    page.get_by_role("button", name="Registrar retenção simulada").click()
+    expect(page.get_by_text("Retenção configurada na sessão: 90 dias.")).to_be_visible()
 
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("button", name="Tema escuro").click()

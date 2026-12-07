@@ -1,7 +1,9 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const out = resolve(process.argv[2] ?? 'dist/painel');
+const preview = process.argv[3];
+const previewPath = '/prototipo/index.html#/';
 const data = JSON.parse(readFileSync(new URL('./andamento.json', import.meta.url)));
 if (data.phases.reduce((total, phase) => total + phase.weight, 0) !== 100 ||
     data.phases.some(phase => !phase.checks.length)) {
@@ -15,23 +17,25 @@ const escaped = value => String(value).replace(/[&<>"]/g, char => ({
 })[char]);
 
 const phases = data.phases.map(phase => {
-  const done = phase.checks.filter(([, verified]) => verified).length;
-  return { ...phase, done, ratio: done / phase.checks.length };
+  const total = phase.checks.reduce((sum, [, , weight = 1]) => sum + weight, 0);
+  const done = phase.checks.reduce((sum, [, verified, weight = 1]) => sum + (verified ? weight : 0), 0);
+  return { ...phase, done, total, ratio: done / total };
 });
 const overall = phases.reduce((sum, phase) => sum + phase.weight * phase.ratio, 0) / 100;
 const cards = phases.map(phase => `
   <details>
     <summary>${escaped(phase.title)} · <strong>${percent(phase.ratio)}</strong> · peso ${phase.weight}%</summary>
-    <progress class="stage-progress" value="${phase.done}" max="${phase.checks.length}"
+    <progress class="stage-progress" value="${phase.done}" max="${phase.total}"
       aria-label="${escaped(phase.title)}"></progress>
-    <ul>${phase.checks.map(([label, done]) =>
-      `<li>${done ? 'Verificado' : 'Pendente'} · ${escaped(label)}</li>`).join('')}</ul>
+    <ul>${phase.checks.map(([label, done, weight]) =>
+      `<li>${done ? 'Verificado' : 'Pendente'} · ${escaped(label)}${weight ? ' · ' + percent(weight / phase.total) : ''}</li>`).join('')}</ul>
   </details>`).join('');
 
 mkdirSync(out, { recursive: true });
 for (const file of ['modelo-ui.css', 'modelo-ui-andamento.css']) {
   copyFileSync(new URL('../public/' + file, import.meta.url), resolve(out, file));
 }
+if (preview) cpSync(resolve(preview), resolve(out, 'prototipo'), { recursive: true });
 writeFileSync(resolve(out, 'index.html'), `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -59,12 +63,13 @@ writeFileSync(resolve(out, 'index.html'), `<!doctype html>
       <div class="progress-metric">Progresso do projeto<strong>${percent(overall)}</strong></div>
       <div class="progress-metric">Protótipo navegável<strong>${percent(phases[1].ratio)}</strong></div>
     </div>
+    ${preview ? `<p><a href="${previewPath}">Abrir protótipo para revisão</a></p>` : ''}
     <p>Próxima entrega: ${escaped(data.next)}</p>
     <p>A aprovação explícita do protótipo libera o início das funcionalidades reais.</p>
   </section>
   <section aria-labelledby="etapas">
     <h2 id="etapas">Etapas e critérios</h2>
-    <p>O percentual de cada etapa é a proporção de critérios verificados. O geral soma os percentuais multiplicados pelos pesos. Os pesos representam uma estimativa de escopo.</p>
+    <p>O percentual de cada etapa soma o peso dos critérios verificados. Quando nenhum peso aparece, os critérios têm peso igual. O geral soma os percentuais multiplicados pelos pesos. Os pesos representam uma estimativa de escopo.</p>
     ${cards}
   </section>
   <section aria-labelledby="entregas">

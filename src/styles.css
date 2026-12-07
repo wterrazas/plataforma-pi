@@ -19,3 +19,12 @@ dialog form { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+.waterfall-track { display: block; min-inline-size: 24px; background: var(--bg); border: 1px solid var(--line); }
+.waterfall-bar { display: block; min-block-size: 8px; background: var(--primary); }
+body.dark { color-scheme: dark; }
+/* O painel do modelo-ui também usa --text em parágrafos e cabeçalhos de tabela. */
+.card p:not(.alert), .card th { color: var(--text); }
+.facts dt a { display: inline-flex; align-items: center; min-block-size: 24px; text-decoration: underline; }
+.relationships { grid-template-columns: minmax(5rem, max-content) 1fr; align-items: center; }
+.relationships dd { display: flex; align-items: center; gap: 8px; }
+.relationships meter { width: min(45%, 10rem); }

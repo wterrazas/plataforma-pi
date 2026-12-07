@@ -1,5 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DemoAccess, profileLanding } from './access';
+import { calendarWindows, withinCalendar } from './calendar';
 import { DemoOperations } from './operations';
 import { formatBRL, formatDate, SyntheticTransactions, TraceEvent } from './transactions';
 
@@ -20,12 +22,15 @@ import { formatBRL, formatDate, SyntheticTransactions, TraceEvent } from './tran
       </div>
       <div class="actions">
         <a class="btn" routerLink="/transacoes">Consultar transações</a>
-        <a class="btn secondary" routerLink="/inteligencia">Comparar períodos</a>
+        <a class="btn secondary" [routerLink]="landing().path">{{ landing().label }}</a>
       </div>
     </section>
   `,
 })
 export class Overview {
+  private readonly access = inject(DemoAccess);
+  protected readonly landing = computed(() => profileLanding[this.access.profile()]);
+
   private readonly records = inject(SyntheticTransactions).records;
   protected readonly total = this.records.length;
   protected readonly unknown = this.records.filter(record => record.status === 'Desconhecida').length;
@@ -37,10 +42,12 @@ export class Overview {
   template: `
     <section class="card pad">
       <h1>Transações</h1>
-      @if (mes() || entidade() || status()) {
+      @if (mes() || entidade() || status() || recebedor() || janela()) {
         <p>Contexto: {{ mes() || 'todos os meses' }} · {{ status() || 'todos os resultados' }}
           @if (entidade()) { · Pagador {{ entidade() }} }
-          @if (dia()) { · Até o dia {{ dia() }} }
+          @if (recebedor()) { · Recebedor {{ recebedor() }} }
+          @if (janela() && janela() !== 'todos') { · {{ windowLabel() }} }
+          @else if (dia()) { · Até o dia {{ dia() }} }
         </p>
         <a routerLink="/transacoes" class="btn secondary">Limpar contexto</a>
       }
@@ -89,6 +96,9 @@ export class TransactionSearch {
   readonly dia = input<string>();
   readonly status = input<string>();
   readonly entidade = input<string>();
+  readonly recebedor = input<string>();
+  readonly janela = input<string>();
+  protected readonly windowLabel = computed(() => calendarWindows.find(([key]) => key === this.janela())?.[1]);
   protected readonly currency = formatBRL;
   protected readonly date = formatDate;
   protected readonly asDate = (value: string) => new Date(value);
@@ -100,7 +110,8 @@ export class TransactionSearch {
     const status = this.filter() || this.status();
     return this.records.filter(record =>
       (!this.mes() || record.date.startsWith(this.mes()!)) &&
-      (!this.dia() || +record.date.slice(-2) <= +this.dia()!) &&
+      withinCalendar(record.date, this.janela() ?? 'todos', Number(this.dia()) || 31) &&
+      (!this.recebedor() || record.recipient === this.recebedor()) &&
       (!this.entidade() || record.payer === this.entidade()) &&
       (!status || record.status === status) &&
       (record.id.includes(query) || record.events.some(event => event.requestId.includes(query))));
@@ -134,30 +145,56 @@ export class TransactionSearch {
         @switch (mode()) {
           @case ('Árvore de chamadas') {
             <ul><li>{{ item.events[0].service }}<ul>
-              @for (event of item.events.slice(1); track event.requestId) { <li>{{ event.service }} · {{ event.requestId }}</li> }
+              @for (event of item.events.slice(1); track event.requestId) {
+                <li>{{ event.service }} · {{ event.requestId }}
+                  @if (event.correlation; as link) { <span> · {{ link.kind }}. {{ link.evidence }}</span> }
+                </li>
+              }
             </ul></li></ul>
           }
           @case ('Sequência') {
-            <p>{{ item.events[0].service }} → {{ item.events[1].service }} · {{ item.events[1].result }}</p>
+            <ol>@for (event of item.events.slice(1); track event.requestId) {
+              <li>{{ item.events[0].service }} → {{ event.service }} · {{ event.result }}</li>
+            }</ol>
           }
           @case ('Waterfall') {
-            <table><thead><tr><th scope="col">Serviço</th><th scope="col">Início</th><th scope="col">Duração</th></tr></thead>
+            <table><thead><tr><th scope="col">Serviço</th><th scope="col">Início</th><th scope="col">Duração</th><th scope="col">Intervalo relativo</th></tr></thead>
               <tbody>@for (event of item.events; track event.requestId) {
-                <tr><th scope="row">{{ event.service }}</th><td>{{ event.startMs }} ms</td><td>{{ event.durationMs }} ms</td></tr>
+                <tr><th scope="row">{{ event.service }}</th><td>{{ event.startMs }} ms</td><td>{{ event.durationMs }} ms</td><td>
+                  <span class="waterfall-track" aria-hidden="true">
+                    <span class="waterfall-bar" [style.margin-inline-start.%]="100 * event.startMs / traceEnd()" [style.width.%]="100 * event.durationMs / traceEnd()"></span>
+                  </span>
+                </td></tr>
               }</tbody>
             </table>
           }
           @default {
             <ol>@for (event of item.events; track event.requestId) {
-              <li><strong>{{ event.service }}</strong> · {{ event.result }} · <code>{{ event.requestId }}</code></li>
+              <li><strong>{{ event.service }}</strong> · {{ event.result }} · <code>{{ event.requestId }}</code>
+                @if (event.attempt) { · Tentativa {{ event.attempt }} }
+                @if (event.financialId) { · Identificador financeiro atribuído nesta etapa: <code>{{ event.financialId }}</code> }
+                @if (event.correlation; as link) { · Correlação {{ link.kind.toLocaleLowerCase('pt-BR') }}. {{ link.evidence }} }
+              </li>
             }</ol>
           }
         }
         <details>
           <summary>Requests e responses sintéticos</summary>
-          @for (event of item.events; track event.requestId) {
+          <div class="actions">
+            <div class="field"><label for="payload-filter">Filtrar trechos pelo Request-ID</label>
+              <input id="payload-filter" #payloadFilter type="search" autocomplete="off" spellcheck="false" (input)="payloadQuery.set(payloadFilter.value)">
+            </div>
+            <div class="field"><label for="payload-format">Formato</label>
+              <select id="payload-format" #payloadFormat (change)="format.set(payloadFormat.value)">
+                <option value="json">JSON</option><option value="xml">XML</option>
+              </select>
+            </div>
+          </div>
+          @for (event of payloadEvents(); track event.requestId) {
             <h3>{{ event.requestId }}</h3>
             <pre tabindex="0">{{ payload(event) }}</pre>
+          } @empty {
+            <p role="status">Nenhum Request-ID corresponde ao filtro.</p>
           }
         </details>
         <h2>Comparar operações</h2>
@@ -192,10 +229,22 @@ export class TransactionDetail {
   protected readonly linked = signal('');
   protected readonly record = computed(() => this.records.find(item => item.id === this.id()));
   protected readonly comparisons = computed(() => this.records.filter(item => item.id !== this.id()));
+  protected readonly format = signal('json');
+  protected readonly payloadQuery = signal('');
+  protected readonly payloadEvents = computed(() => (this.record()?.events ?? [])
+    .filter(event => event.requestId.includes(this.payloadQuery().trim().toUpperCase())));
+  protected readonly traceEnd = computed(() => Math.max(1, ...(this.record()?.events ?? [])
+    .map(event => event.startMs + event.durationMs)));
   protected readonly comparison = computed(() => this.comparisons().find(item => item.id === this.selected()));
   protected payload(event: TraceEvent): string {
+    if (this.format() === 'xml') {
+      return `<troca simulada="true">
+  <request id="${event.requestId}" />
+  <response duracaoMs="${event.durationMs}">${event.result}</response>
+</troca>`;
+    }
     return JSON.stringify({
-      request: { requestId: event.requestId },
+      request: { requestId: event.requestId, parentRequestId: event.parentRequestId },
       response: { result: event.result, elapsedMs: event.durationMs },
       simulated: true,
     }, null, 2);

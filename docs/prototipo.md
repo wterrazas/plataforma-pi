@@ -6,15 +6,15 @@ O protótipo usa seis operações sintéticas de outubro e novembro de 2026. Cas
 | --- | --- | --- | --- |
 | Visão geral | `/#/` | Indicadores com navegação para busca filtrada | 4, 13 |
 | Transações | `/#/transacoes` | Busca por ID ou Request-ID, filtros, paginação e contexto analítico | 7–10 |
-| Ficha técnica | `/#/transacoes/:id` | Linha do tempo, árvore, sequência, tempos de waterfall, JSON sintético, comparação e vínculo a caso | 7–10 |
-| Inteligência | `/#/inteligencia` | Comparação mensal pela mesma faixa de dias, agrupamento por resultado, consulta salva na tela e acesso aos registros | 11–13 |
+| Ficha técnica | `/#/transacoes/:id` | Linha do tempo, árvore, sequência, waterfall, JSON/XML, comparação, retentativas, correlação inferida e evidência | 7–10 |
+| Inteligência | `/#/inteligencia` | Comparação mensal, calendário, pivô por pagador, coortes, funil e acesso aos registros | 11–13 |
 | Entidades | `/#/entidades` | Perfil do pagador, relações com recebedores e filtro de transações | 12, 20 |
-| Fraudes e regras | `/#/fraudes` | Criação, pausa e teste histórico por valor com justificativa do sinal | 15, 17–18 |
-| Segurança | `/#/seguranca` | Triagem de sinais de disponibilidade com navegação para evidência | 16, 18 |
-| Performance e qualidade | `/#/performance` | Duração máxima por serviço, lacunas e estados de carregamento, erro, fonte parcial e recuperação | 6, 14, 25 |
+| Fraudes e regras | `/#/fraudes` | Criação, pausa e teste histórico por valor e resultado com justificativa do sinal | 15, 17–18 |
+| Segurança | `/#/seguranca` | Triagem de disponibilidade e autorização, com evidência e abertura de caso | 16, 18 |
+| Performance e qualidade | `/#/performance` | P95 e duração máxima por serviço, lacunas e estados de carregamento, erro, fonte parcial e recuperação | 6, 14, 25 |
 | Alertas e investigações | `/#/investigacoes` | Fila, filtro, atualização de situação e nota em diálogo, evidência e vínculo deduplicado por operação | 19 |
-| Relatórios | `/#/relatorios` | Seleção de mês, CSV sintético e registro na auditoria | 21 |
-| Administração e auditoria | `/#/administracao` | Restrição e acesso à trilha da sessão por perfil simulado | 24 |
+| Relatórios | `/#/relatorios` | CSV sintético por mês, fila assíncrona simulada, falha, nova tentativa e auditoria | 21 |
+| Administração e auditoria | `/#/administracao` | Retenção demonstrativa, edição por administrador e leitura por auditor | 24 |
 
 ## Verificação em navegador
 
@@ -34,20 +34,43 @@ python verificacao/prototipo.py
 
 Use `CHROMIUM_PATH` caso o executável esteja em outro caminho. O roteiro percorre as 11 rotas e verifica busca vazia, paginação, timeout sem confirmação financeira, modos da jornada, comparação, edição de caso, filtro analítico preservado, entidade, regra, erro e recuperação parcial, download CSV, permissão, teclado e viewport de 390 × 844 com tema escuro.
 
+## Candidato para revisão
+
+[Abrir o protótipo privado no Sites](https://plataforma-pix-andamento.time-de-dese-5242.chatgpt.site/prototipo/index.html#/). Os cenários abaixo usam registros demonstrativos.
+
+| Cenário | Como conferir | Resultado esperado |
+| --- | --- | --- |
+| PIX-P01 | Buscar REQ-SIM-202 e inspecionar a ficha | Duas tentativas sem confirmação e resultado desconhecido |
+| PIX-P02 | Abrir PIX-SIM-001 e alternar entre árvore e waterfall | Chamadas concorrentes, vínculo inferido sinalizado e identificador financeiro na liquidação |
+| PIX-P03 | Selecionar quinto dia útil, coortes, pivô ou funil | A janela altera as contagens. O detalhe mantém os filtros de origem |
+| PIX-P04 | Editar CASO-01, registrar uma nota e abrir a auditoria como Auditoria | Caso atualizado e ação registrada na sessão |
+| PIX-P05 | Simular erro de fonte ou de relatório e recuperar | Mensagem acionável e retorno à consulta ou exportação |
+| PIX-P06 | Tentar editar a retenção como Operações, Auditoria e Administração | Operações recebe restrição, Auditoria lê e Administração edita |
+
+A verificação automatizada cobriu 44 combinações das 11 rotas, dois temas e viewports de 1440 × 900 e 390 × 844. Execute com Playwright Python, Chromium e um arquivo local do axe-core 4.14.1:
+
+```sh
+PIX_AXE_SCRIPT=/caminho/para/axe.min.js python verificacao/acessibilidade.py
+```
+
+A verificação também detecta transbordamento horizontal no documento. O teste funcional cobre navegação por teclado e retorno de foco do diálogo. Inspeção com leitor de tela e revisão manual de todas as variantes seguem pendentes.
+
 ## Critérios de andamento
 
-O painel usa quatro marcos de peso igual na prototipação. A base Angular, a cobertura navegável inicial das áreas e a verificação em navegador foram concluídas. O último marco reúne a revisão da cobertura integral, a entrega das evidências completas e o aceite. As descrições do painel passaram a explicitar essa diferença entre a primeira cobertura de cada área e o aceite integral.
+Os três marcos anteriores preservam 25% cada. O último quarto foi detalhado em disponibilização do candidato com evidências reproduzíveis (12,5%) e fechamento integral com aceite explícito (12,5%). Isso permite acompanhar a entrega do candidato enquanto a aprovação está pendente.
 
-## Escopo pendente para aceite
+## Cobertura a revisar para o aceite
 
-- Completar calendários de dias úteis e feriados, coortes, funis, pivôs e métricas avançadas com cenários reconciliáveis.
-- Enriquecer rastreamento com paralelismo, retentativas, vínculos inferidos, identificador financeiro tardio e visualização gráfica de duração. O waterfall atual é tabular.
-- Completar perfis operacionais e estados por tela, grafos, regras combinadas, cenários defensivos adicionais, trilha de alertas e relatórios assíncronos.
-- Revisar contraste, leitor de tela, teclado e composição visual em todas as rotas, temas e larguras, com evidências registradas. Disponibilizar o pacote de aceite e solicitar a aprovação explícita após o fechamento dos critérios.
+- O calendário simula os feriados nacionais dos dois meses da amostra. Está pendente a parametrização de calendários regionais, meses incompletos e faixas recorrentes personalizadas.
+- Os modos de jornada usam cenários controlados. Casos de conflito de identificadores, eventos órfãos e ramificações mais profundas ainda precisam de cenários dedicados.
+- O perfil de entidade mostra relações diretas da amostra. Ainda faltam grafos de múltiplos saltos e casos de fan-in/fan-out.
+- O teste histórico aplica limiar de valor e condição financeira. O catálogo de regras temporais, calibragem de baselines e score explicável ainda precisa de cobertura adicional.
+- A matriz manual de perfis e estados, a trilha de alertas ampliada e a revisão com leitor de tela seguem pendentes para o aceite.
+- O protótipo aguarda revisão e aprovação explícita do responsável.
 
 ## Referências e escolhas iniciais
 
 - Angular 21 como base inicial verificável. A versão homologada pela empresa segue em aberto.
 - Modelo-ui em `3e8708fdadf434ce64c13c248387cc1ecc213972`. Os templates Angular usam a folha de estilos aprovada e a composição de menu, cabeçalho, cartões, campos, tabelas e feedback da biblioteca HTML/CSS/JavaScript.
 - Frontend Design em `c82f95bc9d46711013adb11f692bcd915f559ce0`. A busca por evidência orienta a composição e o caminho entre áreas.
-- Web Design Guidelines em `5a37a6329fbad3666c3207392a6a7c0110e92efb`. A revisão aplicada cobre rótulos, semântica, foco, idioma, teclado e estados. O teste de navegador é funcional e de acessibilidade básica.
+- Web Design Guidelines em `5a37a6329fbad3666c3207392a6a7c0110e92efb`. A revisão aplicada cobre rótulos, semântica, foco, idioma, teclado e estados. A auditoria automatizada cobre critérios axe-core associados à WCAG 2.2 AA e precisa ser complementada por verificação manual.

@@ -1,7 +1,8 @@
 {
   "updated": "2026-12-07",
-  "next": "Completar os fluxos avançados e reunir as evidências para aprovação do protótipo integral.",
+  "next": "Revisar o protótipo publicado, fechar os critérios de aceite restantes e registrar a aprovação explícita.",
   "history": [
+    "Candidato para revisão com calendário, coortes, pivô, funil, rastreamento avançado, fila de relatórios e verificação em navegador.",
     "Cobertura navegável das áreas principais, com 11 rotas Angular e fluxos sintéticos verificados no Chromium.",
     "Início do repositório Angular, consulta de transações por Request-ID e ficha técnica com dados sintéticos."
   ],
@@ -26,19 +27,28 @@
       "checks": [
         [
           "Compilar a base Angular com consulta e ficha técnica",
-          true
+          true,
+          2
         ],
         [
           "Cobrir todas as áreas com rotas e fluxos sintéticos navegáveis",
-          true
+          true,
+          2
         ],
         [
           "Exercitar fluxos, teclado e viewport móvel em navegador",
-          true
+          true,
+          2
         ],
         [
-          "Concluir cobertura integral e obter aprovação explícita do responsável",
-          false
+          "Disponibilizar candidato com fluxos avançados e evidências reproduzíveis",
+          true,
+          1
+        ],
+        [
+          "Fechar a cobertura de aceite e obter aprovação explícita do responsável",
+          false,
+          1
         ]
       ]
     },

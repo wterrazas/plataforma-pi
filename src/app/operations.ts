@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
+import { DemoAccess } from './access';
+import { FinancialStatus } from './transactions';
 
 interface Investigation {
   id: string;
@@ -12,11 +14,40 @@ interface Rule {
   id: number;
   title: string;
   threshold: number;
+  status?: FinancialStatus;
   active: boolean;
+}
+
+interface ExportJob {
+  id: number;
+  label: string;
+  href: string;
+  state: 'Em processamento' | 'Disponível' | 'Falhou';
 }
 
 @Injectable({ providedIn: 'root' })
 export class DemoOperations {
+  private readonly access = inject(DemoAccess);
+  readonly jobs = signal<readonly ExportJob[]>([]);
+  readonly retention = signal(30);
+
+  queueExport(label: string, href: string, fail: boolean): void {
+    const id = this.jobs().length + 1;
+    this.jobs.update(jobs => [...jobs, { id, label, href, state: 'Em processamento' }]);
+    this.record('Relatório ' + id + ' solicitado');
+    setTimeout(() => {
+      this.jobs.update(jobs => jobs.map(job => job.id !== id ? job :
+        { ...job, state: fail ? 'Falhou' : 'Disponível' }));
+      this.record('Relatório ' + id + (fail ? ' falhou' : ' concluído'));
+    }, 500);
+  }
+
+  setRetention(days: number): void {
+    if (this.access.profile() !== 'Administração' || ![7, 30, 90].includes(days)) return;
+    this.retention.set(days);
+    this.record('Retenção demonstrativa ajustada para ' + days + ' dias');
+  }
+
   readonly cases = signal<readonly Investigation[]>([
     { id: 'CASO-01', transaction: 'PIX-SIM-002', reason: 'Timeout sem confirmação financeira',
       status: 'Em triagem', notes: [] },
@@ -49,9 +80,9 @@ export class DemoOperations {
     this.record(id + ' atualizado');
   }
 
-  addRule(title: string, threshold: number): void {
+  addRule(title: string, threshold: number, status?: FinancialStatus): void {
     if (!title.trim() || !Number.isFinite(threshold) || threshold <= 0) return;
-    this.rules.update(items => [...items, { id: items.length + 1, title: title.trim(), threshold, active: true }]);
+    this.rules.update(items => [...items, { id: items.length + 1, title: title.trim(), threshold, status, active: true }]);
     this.record('Regra criada: ' + title.trim());
   }
 

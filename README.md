@@ -17,7 +17,15 @@ A aplicação usa rotas por fragmento e pode ser servida por hospedagem estátic
 ## Continuidade
 
 - [Escopo do protótipo e critérios](docs/prototipo.md)
+- [Candidato navegável para revisão](https://plataforma-pix-andamento.time-de-dese-5242.chatgpt.site/prototipo/index.html#/)
 - [Painel no Sites](https://plataforma-pix-andamento.time-de-dese-5242.chatgpt.site)
 - [Dados de andamento](painel/andamento.json)
 
 A cada interação com o projeto, atualize as evidências e critérios no JSON, faça commit e push e publique o painel atualizado no mesmo Site. Gere o painel com `node painel/build.mjs`. O resultado fica em `dist/painel`.
+
+Para atualizar o painel junto com o candidato no mesmo Site:
+
+```sh
+npm run build -- --base-href /prototipo/ --output-path dist/revisao
+node painel/build.mjs dist/painel dist/revisao/browser
+```
