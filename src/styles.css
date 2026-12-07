@@ -1,1 +1,21 @@
-/* You can add global styles to this file, and also import other style files */
+app-root { display: block; }
+.card + .card { margin-top: 12px; }
+.grid .card { margin-top: 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 12px; }
+.actions .field { margin: 0; }
+.table-scroll { overflow: auto; }
+.table-scroll:focus-visible, :where(a, button, select, input, summary):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+td a, .pad p a:not(.btn) { text-decoration: underline; }
+th, td { white-space: normal; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; }
+.facts dd { margin: 0; }
+pre { overflow: auto; padding: 12px; background: var(--bg); }
+progress { max-width: 100%; accent-color: var(--primary); }
+dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; max-width: min(90vw, 500px); }
+dialog form { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

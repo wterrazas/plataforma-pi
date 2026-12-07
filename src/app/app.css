@@ -2,10 +2,18 @@
 .skip-link:not(:focus) { clip-path: inset(50%); }
 .menu-toggle { display: none; }
 :where(a,button):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-@media (max-width: 900px) {
+@media (max-width: 800px) {
   .menu-toggle { display: inline-block; }
-  aside.open { inset-block-start: 72px; }
+  aside { visibility: hidden; }
+  aside.open { inset-block-start: 72px; visibility: visible; }
 }
 @media (prefers-reduced-motion: reduce) {
   aside { transition: none; }
+}
+
+.profile { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 550px) {
+  header { flex-wrap: wrap; height: auto; padding-block: 8px; }
+  .profile { order: 3; width: 100%; }
+  aside.open { inset-block-start: 88px; }
 }

@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { DemoAccess, profiles, workspaces, Profile } from './access';
 import { DOCUMENT } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
@@ -11,6 +12,15 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 export class App {
   private readonly document = inject(DOCUMENT);
   protected readonly menuOpen = signal(false);
+  protected readonly access = inject(DemoAccess);
+  protected readonly profiles = profiles;
+  protected readonly workspaces = workspaces;
+
+  protected selectProfile(value: string): void {
+    const profile = profiles.find((entry): entry is Profile => entry === value);
+    if (profile) this.access.profile.set(profile);
+  }
+
   protected readonly dark = signal(false);
 
   protected focusContent(event: MouseEvent): void {

@@ -1,15 +1,126 @@
 {
   "updated": "2026-12-07",
-  "next": "Ampliar os cenários sintéticos e implementar os fluxos restantes do protótipo Angular.",
-  "history": ["Início do repositório Angular, consulta de transações por Request-ID e ficha técnica com dados sintéticos."],
+  "next": "Completar os fluxos avançados e reunir as evidências para aprovação do protótipo integral.",
+  "history": [
+    "Cobertura navegável das áreas principais, com 11 rotas Angular e fluxos sintéticos verificados no Chromium.",
+    "Início do repositório Angular, consulta de transações por Request-ID e ficha técnica com dados sintéticos."
+  ],
   "phases": [
-    {"title":"Preparação mínima","weight":5,"checks":[["Confirmar escopo, stack e fonte visual",true],["Registrar habilidades e mapa inicial",true]]},
-    {"title":"Protótipo navegável e aprovação","weight":25,"checks":[["Compilar o fluxo inicial de consulta e ficha Angular",true],["Completar telas, rotas, perfis e estados",false],["Exercitar fluxos e acessibilidade em navegador",false],["Obter aprovação explícita do responsável",false]]},
-    {"title":"Fundação distribuída","weight":15,"checks":[["Validar gateway, serviços .NET independentes e broker",false],["Validar identidade, dados por domínio e CI/CD",false]]},
-    {"title":"Núcleo transacional","weight":20,"checks":[["Validar leitura da origem e normalização",false],["Validar correlação, pesquisa e rastreabilidade",false]]},
-    {"title":"Controle analítico","weight":15,"checks":[["Reconciliar métricas e comparações de períodos",false],["Validar exploração, rankings e drill-through",false]]},
-    {"title":"Detecção inicial","weight":10,"checks":[["Exercitar regras defensivas e backtesting",false],["Validar risco explicável, alertas e deduplicação",false]]},
-    {"title":"Investigação e aprofundamento","weight":5,"checks":[["Validar casos, entidades, grafos e relatórios",false]]},
-    {"title":"Refinamento e homologação","weight":5,"checks":[["Validar resiliência, acessibilidade e operação",false],["Concluir documentação e aceite",false]]}
+    {
+      "title": "Preparação mínima",
+      "weight": 5,
+      "checks": [
+        [
+          "Confirmar escopo, stack e fonte visual",
+          true
+        ],
+        [
+          "Registrar habilidades e mapa inicial",
+          true
+        ]
+      ]
+    },
+    {
+      "title": "Protótipo navegável e aprovação",
+      "weight": 25,
+      "checks": [
+        [
+          "Compilar a base Angular com consulta e ficha técnica",
+          true
+        ],
+        [
+          "Cobrir todas as áreas com rotas e fluxos sintéticos navegáveis",
+          true
+        ],
+        [
+          "Exercitar fluxos, teclado e viewport móvel em navegador",
+          true
+        ],
+        [
+          "Concluir cobertura integral e obter aprovação explícita do responsável",
+          false
+        ]
+      ]
+    },
+    {
+      "title": "Fundação distribuída",
+      "weight": 15,
+      "checks": [
+        [
+          "Validar gateway, serviços .NET independentes e broker",
+          false
+        ],
+        [
+          "Validar identidade, dados por domínio e CI/CD",
+          false
+        ]
+      ]
+    },
+    {
+      "title": "Núcleo transacional",
+      "weight": 20,
+      "checks": [
+        [
+          "Validar leitura da origem e normalização",
+          false
+        ],
+        [
+          "Validar correlação, pesquisa e rastreabilidade",
+          false
+        ]
+      ]
+    },
+    {
+      "title": "Controle analítico",
+      "weight": 15,
+      "checks": [
+        [
+          "Reconciliar métricas e comparações de períodos",
+          false
+        ],
+        [
+          "Validar exploração, rankings e drill-through",
+          false
+        ]
+      ]
+    },
+    {
+      "title": "Detecção inicial",
+      "weight": 10,
+      "checks": [
+        [
+          "Exercitar regras defensivas e backtesting",
+          false
+        ],
+        [
+          "Validar risco explicável, alertas e deduplicação",
+          false
+        ]
+      ]
+    },
+    {
+      "title": "Investigação e aprofundamento",
+      "weight": 5,
+      "checks": [
+        [
+          "Validar casos, entidades, grafos e relatórios",
+          false
+        ]
+      ]
+    },
+    {
+      "title": "Refinamento e homologação",
+      "weight": 5,
+      "checks": [
+        [
+          "Validar resiliência, acessibilidade e operação",
+          false
+        ],
+        [
+          "Concluir documentação e aceite",
+          false
+        ]
+      ]
+    }
   ]
 }

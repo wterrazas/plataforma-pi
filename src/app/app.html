@@ -6,6 +6,10 @@
        ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">Visão geral</a>
     <a routerLink="/transacoes" routerLinkActive="active" ariaCurrentWhenActive="page"
        (click)="menuOpen.set(false)">Transações</a>
+    @for (area of workspaces; track area.path) {
+      <a [routerLink]="['/', area.path]" routerLinkActive="active" ariaCurrentWhenActive="page"
+         (click)="menuOpen.set(false)">{{ area.title }}</a>
+    }
   </nav>
 </aside>
 <main id="conteudo" tabindex="-1">
@@ -14,6 +18,12 @@
       <button type="button" class="btn secondary menu-toggle" aria-controls="navegacao"
               [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">Menu</button>
       <span class="badge blue">Dados sintéticos</span>
+    </div>
+    <div class="profile">
+      <label for="perfil">Perfil simulado</label>
+      <select #profile class="select" id="perfil" (change)="selectProfile(profile.value)">
+        @for (entry of profiles; track entry) { <option [value]="entry">{{ entry }}</option> }
+      </select>
     </div>
     <button type="button" class="btn secondary" [attr.aria-pressed]="dark()" (click)="theme()">Tema escuro</button>
   </header>
