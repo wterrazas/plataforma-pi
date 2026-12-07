@@ -1,7 +1,8 @@
 {
   "updated": "2026-12-07",
-  "next": "Verificar com leitor de tela dedicado e registrar o aceite explícito do protótipo publicado.",
+  "next": "Fundação distribuída e preparação da integração, mediante autorização para trabalhar com dados reais. A revisão com leitor de tela dedicado permanece aberta.",
   "history": [
+    "Aceite explícito do protótipo registrado em 7 de dezembro de 2026 para a versão 2ed6106.",
     "Versão para aceite com calendário regional simulado, rede de dois saltos, rastreamento de conflitos e órfãos, frequência explicável e trilha de avaliação de alertas.",
     "Dashboard Pix com indicadores por período, gráfico de evolução, rosca de resultados e navegação lateral por seções, seguindo o modelo-ui.",
     "Protótipo Angular disponibilizado em Site privado próprio, com acesso direto pelo painel.",
@@ -49,8 +50,8 @@
           1
         ],
         [
-          "Fechar a cobertura de aceite e obter aprovação explícita do responsável",
-          false,
+          "Registrar o aceite explícito do responsável sobre a versão publicada",
+          true,
           1
         ]
       ]

@@ -1,6 +1,6 @@
 # Protótipo navegável
 
-O protótipo usa seis operações sintéticas de outubro e novembro de 2026. Casos, regras e auditoria vivem na sessão do navegador. A aprovação explícita segue como condição para começar a integração com Elasticsearch, persistência ou serviços reais.
+O protótipo usa seis operações sintéticas de outubro e novembro de 2026. Casos, regras e auditoria vivem na sessão do navegador. O responsável aprovou a versão publicada em 7 de dezembro de 2026. O trabalho com dados reais depende da autorização para a próxima etapa.
 
 | Área | Rota | Fluxo disponível | Seções do prompt |
 | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ A verificação também detecta transbordamento horizontal no documento. O teste
 
 ## Critérios de andamento
 
-Os três marcos anteriores preservam 25% cada. O último quarto foi detalhado em disponibilização do candidato com evidências reproduzíveis (12,5%) e fechamento integral com aceite explícito (12,5%). Isso permite acompanhar a entrega do candidato enquanto a aprovação está pendente.
+Os três marcos anteriores preservam 25% cada. O último quarto foi detalhado em disponibilização do candidato com evidências reproduzíveis (12,5%) e aceite explícito da versão publicada (12,5%). O painel registra o fechamento da etapa de prototipação após o aceite. A revisão com leitor de tela dedicado permanece como verificação de acessibilidade em aberto.
 
 ## Fechamento dos cenários de aceite
 
@@ -76,7 +76,9 @@ Os três marcos anteriores preservam 25% cada. O último quarto foi detalhado em
 
 O calendário regional, a referência histórica de outubro e o cálculo de frequência servem à amostra sintética. O índice é intensidade frente ao limiar, sem interpretação probabilística. A rede navega até dois saltos. Os testes exercitam a árvore de acessibilidade exposta pelo Chromium, a navegação por teclado e o axe-core. A validação com leitor de tela dedicado segue pendente.
 
-A [versão publicada para aceite](https://plataforma-pix-prototipo.time-de-dese-5242.chatgpt.site/) aguarda aprovação explícita do responsável. O último marco do painel reúne a validação integral e o aceite. Integrações com dados reais começam em uma etapa autorizada após o aceite.
+## Aceite registrado
+
+Em 7 de dezembro de 2026, o responsável confirmou “Aceito” para o [protótipo Angular publicado](https://plataforma-pix-prototipo.time-de-dese-5242.chatgpt.site/) correspondente ao [commit 2ed6106](https://github.com/wterrazas/plataforma-pi/commit/2ed6106). O aceite encerra a prototipação. A verificação específica com leitor de tela dedicado e a revisão manual de todas as variantes permanecem abertas. Integrações com dados reais começam em uma etapa autorizada.
 
 ## Referências e escolhas iniciais
 
