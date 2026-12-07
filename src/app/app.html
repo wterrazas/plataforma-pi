@@ -1,0 +1,21 @@
+<a class="skip-link" href="#conteudo" (click)="focusContent($event)">Ir ao conteúdo</a>
+<aside [class.open]="menuOpen()" aria-label="Menu da plataforma">
+  <div class="brand"><strong>Plataforma Pix</strong></div>
+  <nav id="navegacao" aria-label="Navegação principal">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+       ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">Visão geral</a>
+    <a routerLink="/transacoes" routerLinkActive="active" ariaCurrentWhenActive="page"
+       (click)="menuOpen.set(false)">Transações</a>
+  </nav>
+</aside>
+<main id="conteudo" tabindex="-1">
+  <header>
+    <div>
+      <button type="button" class="btn secondary menu-toggle" aria-controls="navegacao"
+              [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">Menu</button>
+      <span class="badge blue">Dados sintéticos</span>
+    </div>
+    <button type="button" class="btn secondary" [attr.aria-pressed]="dark()" (click)="theme()">Tema escuro</button>
+  </header>
+  <router-outlet />
+</main>

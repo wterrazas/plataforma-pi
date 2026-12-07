@@ -1,0 +1,11 @@
+.skip-link { position: fixed; inset: 8px auto auto 8px; z-index: 10; background: var(--card); padding: 8px; }
+.skip-link:not(:focus) { clip-path: inset(50%); }
+.menu-toggle { display: none; }
+:where(a,button):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (max-width: 900px) {
+  .menu-toggle { display: inline-block; }
+  aside.open { inset-block-start: 72px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  aside { transition: none; }
+}
