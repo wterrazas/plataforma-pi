@@ -2,10 +2,11 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DemoAccess } from './access';
 import { DemoOperations } from './operations';
+import { TemporalRisk } from './temporal-risk';
 import { formatBRL, SyntheticTransactions } from './transactions';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, TemporalRisk],
   template: `
     <section class="card pad">
       <h1>Fraudes e regras</h1>
@@ -37,6 +38,7 @@ import { formatBRL, SyntheticTransactions } from './transactions';
         </section>
       }
     </section>
+    <pix-temporal-risk />
   `,
 })
 export class FraudRules {
@@ -77,15 +79,24 @@ export class FraudRules {
           @if (item.notes.length) {
             <ul>@for (note of item.notes; track $index) { <li>{{ note }}</li> }</ul>
           }
-          <button class="btn secondary" (click)="statusField.value = item.status; noteField.value = ''; editing.set(item.id); editor.showModal()">Editar {{item.id}}</button>
+          <p>Avaliação: {{ item.feedback }}</p>
+          <details><summary>Trilha de {{ item.id }}</summary>
+            <ol>@for (step of item.trail; track $index) { <li>{{ step }}</li> }</ol>
+          </details>
+          <button class="btn secondary" (click)="statusField.value = item.status; feedbackField.value = item.feedback; noteField.value = ''; editing.set(item.id); editor.showModal()">Editar {{item.id}}</button>
         </section>
       } @empty { <p role="status">Nenhum caso com essa situação. Selecione Todas para rever a fila.</p> }
       <dialog #editor aria-labelledby="edit-title">
-        <form method="dialog" (submit)="save($event, statusField.value, noteField.value)">
+        <form method="dialog" (submit)="save($event, statusField.value, noteField.value, feedbackField.value)">
           <h2 id="edit-title">Atualizar {{ editing() }}</h2>
           <div class="field"><label for="case-status">Situação</label><select #statusField id="case-status">
             @for (status of statuses; track status) { <option>{{ status }}</option> }
           </select></div>
+          <div class="field"><label for="case-feedback">Avaliação do sinal</label>
+            <select #feedbackField id="case-feedback">
+              @for (value of evaluations; track value) { <option>{{ value }}</option> }
+            </select>
+          </div>
           <div class="field"><label for="case-note">Nota de investigação</label><input #noteField id="case-note" maxlength="180"></div>
           <div class="actions"><button class="btn">Salvar investigação</button>
             <button type="button" class="btn secondary" (click)="editor.close()">Cancelar</button></div>
@@ -96,14 +107,17 @@ export class FraudRules {
 })
 export class Cases {
   private readonly operations = inject(DemoOperations);
+  protected readonly evaluations = ['Em avaliação', 'Confirmado', 'Falso positivo'] as const;
   protected readonly statuses = ['Em triagem', 'Em investigação', 'Encerrada'] as const;
   protected readonly filter = signal('');
   protected readonly editing = signal('');
   protected readonly cases = computed(() => this.operations.cases().filter(item => !this.filter() || item.status === this.filter()));
-  protected save(event: Event, value: string, note: string): void {
+  protected save(event: Event, value: string, note: string, evaluation: string): void {
     const status = this.statuses.find(item => item === value);
     if (!status) { event.preventDefault(); return; }
-    this.operations.updateCase(this.editing(), status, note);
+    const feedback = this.evaluations.find(value => value === evaluation);
+    if (!feedback) { event.preventDefault(); return; }
+    this.operations.updateCase(this.editing(), status, note, feedback);
   }
 }
 
@@ -180,6 +194,7 @@ export class ServiceHealth {
     const groups = new Map<string, number[]>();
     for (const item of this.records()) {
       for (const event of item.events) {
+        if (event.correlation && ['Conflitante', 'Órfã'].includes(event.correlation.kind)) continue;
         const durations = groups.get(event.service) ?? [];
         durations.push(event.durationMs);
         groups.set(event.service, durations);

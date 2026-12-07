@@ -43,3 +43,5 @@ body.dark { color-scheme: dark; }
 .bi-speedometer2::before { content: "\f580"; }
 .bi-activity::before { content: "\f66b"; }
 .bi-graph-up-arrow::before { content: "\f673"; }
+.network { padding-inline-start: 24px; }
+.network li { border-inline-start: 2px solid var(--line); padding: 6px 10px; }

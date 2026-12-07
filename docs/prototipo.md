@@ -63,14 +63,20 @@ A verificação também detecta transbordamento horizontal no documento. O teste
 
 Os três marcos anteriores preservam 25% cada. O último quarto foi detalhado em disponibilização do candidato com evidências reproduzíveis (12,5%) e fechamento integral com aceite explícito (12,5%). Isso permite acompanhar a entrega do candidato enquanto a aprovação está pendente.
 
-## Cobertura a revisar para o aceite
+## Fechamento dos cenários de aceite
 
-- O calendário simula os feriados nacionais dos dois meses da amostra. Está pendente a parametrização de calendários regionais, meses incompletos e faixas recorrentes personalizadas.
-- Os modos de jornada usam cenários controlados. Casos de conflito de identificadores, eventos órfãos e ramificações mais profundas ainda precisam de cenários dedicados.
-- O perfil de entidade mostra relações diretas da amostra. Ainda faltam grafos de múltiplos saltos e casos de fan-in/fan-out.
-- O teste histórico aplica limiar de valor e condição financeira. O catálogo de regras temporais, calibragem de baselines e score explicável ainda precisa de cobertura adicional.
-- A matriz manual de perfis e estados, a trilha de alertas ampliada e a revisão com leitor de tela seguem pendentes para o aceite.
-- O protótipo aguarda revisão e aprovação explícita do responsável.
+| Cenário | Como conferir | Resultado esperado |
+| --- | --- | --- |
+| PIX-P07 | Em Inteligência, selecionar o calendário regional simulado, começar no dia 2 e abrir novembro | A consulta preserva a faixa e o calendário |
+| PIX-P08 | Em PIX-SIM-001, abrir a árvore de chamadas | Cache no segundo nível, conflito e evento órfão assinalados como candidatos |
+| PIX-P09 | Em Entidades, escolher dois saltos a partir de ALFA | DELTA tem fan-in de dois pagadores e permite explorar BETA |
+| PIX-P10 | Em Fraudes, testar os dois primeiros dias e limiar de duas operações | ALFA é recorrente no limiar, índice 100/100, com vínculo a caso |
+| PIX-P11 | Registrar a avaliação de CASO-01 e abrir sua trilha | A trilha mostra o perfil, a mudança de situação e a avaliação |
+| PIX-P12 | Selecionar os oito perfis e abrir Administração e auditoria | Somente Administração edita a retenção, e Auditoria consulta a trilha |
+
+O calendário regional, a referência histórica de outubro e o cálculo de frequência servem à amostra sintética. O índice é intensidade frente ao limiar, sem interpretação probabilística. A rede navega até dois saltos. Os testes exercitam a árvore de acessibilidade exposta pelo Chromium, a navegação por teclado e o axe-core. A validação com leitor de tela dedicado segue pendente.
+
+A [versão publicada para aceite](https://plataforma-pix-prototipo.time-de-dese-5242.chatgpt.site/) aguarda aprovação explícita do responsável. O último marco do painel reúne a validação integral e o aceite. Integrações com dados reais começam em uma etapa autorizada após o aceite.
 
 ## Referências e escolhas iniciais
 

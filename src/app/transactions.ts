@@ -21,7 +21,7 @@ export interface TraceEvent {
   parentRequestId?: string;
   financialId?: string;
   attempt?: number;
-  correlation?: { kind: 'Confirmada' | 'Inferida'; evidence: string };
+  correlation?: { kind: 'Confirmada' | 'Inferida' | 'Conflitante' | 'Órfã'; evidence: string };
 }
 
 export const formatBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -40,6 +40,14 @@ export class SyntheticTransactions {
         { requestId: 'REQ-SIM-103', parentRequestId: 'REQ-SIM-101', service: 'Catálogo',
           result: 'Resposta disponível', startMs: 20, durationMs: 41,
           correlation: { kind: 'Inferida', evidence: 'Proximidade temporal no mesmo serviço de entrada. O registro não carrega o identificador financeiro.' } },
+        { requestId: 'REQ-SIM-104', parentRequestId: 'REQ-SIM-103', service: 'Cache do catálogo',
+          result: 'Leitura concluída', startMs: 25, durationMs: 9 },
+        { requestId: 'REQ-SIM-105', service: 'Conciliação',
+          result: 'Identificador divergente', startMs: 160, durationMs: 8, financialId: 'E2E-SIM-CONFLITO',
+          correlation: { kind: 'Conflitante', evidence: 'Identificador financeiro incompatível com a confirmação. Registro candidato mantido separado.' } },
+        { requestId: 'REQ-SIM-106', service: 'Mensageria',
+          result: 'Evento recebido sem referência', startMs: 175, durationMs: 3,
+          correlation: { kind: 'Órfã', evidence: 'Sem Request-ID pai nem identificador financeiro. Consta apenas como evento candidato.' } },
       ],
     },
     {

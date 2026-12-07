@@ -65,7 +65,10 @@ def run(browser):
     page.get_by_role("button", name="Editar CASO-01").click()
     dialog.get_by_label("Situação").select_option("Em investigação")
     dialog.get_by_label("Nota de investigação").fill("Evidência sintética revisada")
+    dialog.get_by_label("Avaliação do sinal").select_option("Confirmado")
     dialog.get_by_role("button", name="Salvar investigação").click()
+    page.get_by_text("Trilha de CASO-01").click()
+    expect(page.get_by_text("Operações: Em triagem → Em investigação · Confirmado")).to_be_visible()
     expect(page.get_by_text("Evidência sintética revisada")).to_be_visible()
 
     nav = page.get_by_role("navigation", name="Navegação principal")
@@ -74,12 +77,23 @@ def run(browser):
     page.get_by_role("link", name="Novembro de 2026").click()
     expect(page.get_by_role("status")).to_have_text("1 operação encontrada")
     page.get_by_role("link", name="PIX-SIM-001").click()
+    page.get_by_label("Visualização").select_option("Árvore de chamadas")
+    expect(page.get_by_role("listitem").filter(has_text="Cache do catálogo")).to_contain_text("Nível 2")
+    expect(page.get_by_text("Registro candidato", exact=False)).to_be_visible()
+    expect(page.get_by_text("evento candidato", exact=False)).to_be_visible()
     page.get_by_role("link", name="Voltar às transações").click()
     expect(page.get_by_role("status")).to_have_text("1 operação encontrada")
 
     nav.get_by_role("link", name="Inteligência transacional").click()
     page.get_by_label("Calendário", exact=True).select_option("ultimo")
     expect(page.get_by_text("Sem operações nessa janela.")).to_be_visible()
+    page.get_by_label("Calendário de feriados").select_option("regional")
+    page.get_by_label("Dia inicial de cada mês").fill("2")
+    page.get_by_label("Dia inicial de cada mês").press("Tab")
+    page.get_by_label("Calendário", exact=True).select_option("quinto")
+    page.get_by_role("link", name="Novembro de 2026").click()
+    expect(page.get_by_role("status")).to_have_text("2 operações encontradas")
+    nav.get_by_role("link", name="Inteligência transacional").click()
     page.get_by_label("Calendário", exact=True).select_option("quinto")
     page.get_by_label("Análise", exact=True).select_option("funnel")
     expect(page.get_by_text("Recebidas: 6")).to_be_visible()
@@ -89,7 +103,9 @@ def run(browser):
     expect(page.get_by_role("status")).to_have_text("3 operações encontradas")
 
     nav.get_by_role("link", name="Entidades e relacionamentos").click()
-    page.get_by_label("Pagador sintético").select_option("BETA")
+    page.get_by_label("Profundidade").select_option("2")
+    page.get_by_role("button", name="Explorar BETA").click()
+    expect(page.get_by_label("Pagador sintético")).to_have_value("BETA")
     page.get_by_role("link", name="Consultar operações do pagador").click()
     expect(page.get_by_role("status")).to_have_text("2 operações encontradas")
 
@@ -100,6 +116,10 @@ def run(browser):
     page.get_by_role("button", name="Criar regra simulada").click()
     page.get_by_role("button", name="Testar Revisão de valores").click()
     expect(page.get_by_role("status")).to_have_text("1 sinal em 6 operações.")
+    page.get_by_label("Janela recorrente").select_option("2")
+    expect(page.get_by_text("Recorrência no limiar", exact=False)).to_be_visible()
+    page.get_by_role("button", name="Registrar ALFA").click()
+    expect(page.get_by_text("Evidência vinculada a", exact=False)).to_be_visible()
     page.get_by_role("button", name="Pausar Revisão de valores").click()
     expect(page.get_by_role("button", name="Ativar Revisão de valores")).to_be_visible()
 
@@ -136,6 +156,17 @@ def run(browser):
     page.get_by_role("button", name="Registrar retenção simulada").click()
     expect(page.get_by_text("Retenção configurada na sessão: 90 dias.")).to_be_visible()
 
+    for profile in ("Operações", "Desenvolvimento", "Sustentação", "Fraudes",
+                    "Segurança", "Gestão", "Auditoria", "Administração"):
+        page.get_by_label("Perfil simulado").select_option(profile)
+        if profile in ("Auditoria", "Administração"):
+            expect(page.get_by_role("heading", name="Atividade da sessão")).to_be_visible()
+        else:
+            expect(page.get_by_role("status")).to_contain_text("Acesso restrito")
+        expect(page.get_by_role("button", name="Registrar retenção simulada")).to_have_count(
+            1 if profile == "Administração" else 0)
+    page.get_by_role("link", name="Dashboard").click()
+    assert 'heading "Bem-Vindo à Plataforma Pix"' in page.locator("main").aria_snapshot()
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("button", name="Tema escuro").click()
     expect(page.locator("body")).to_have_class("dark")

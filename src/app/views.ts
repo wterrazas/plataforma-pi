@@ -15,7 +15,8 @@ import { formatBRL, formatDate, SyntheticTransactions, TraceEvent } from './tran
           @if (data()) { · {{ data() }} }
           @if (recebedor()) { · Recebedor {{ recebedor() }} }
           @if (janela() && janela() !== 'todos') { · {{ windowLabel() }} }
-          @else if (dia()) { · Até o dia {{ dia() }} }
+          @else if (dia()) { · Dias {{ inicio() || 1 }} a {{ dia() }} }
+          @if (regional() === '1') { · Calendário regional simulado }
         </p>
         <a routerLink="/transacoes" class="btn secondary">Limpar contexto</a>
       }
@@ -67,6 +68,8 @@ export class TransactionSearch {
   readonly entidade = input<string>();
   readonly recebedor = input<string>();
   readonly janela = input<string>();
+  readonly inicio = input<string>();
+  readonly regional = input<string>();
   protected readonly windowLabel = computed(() => calendarWindows.find(([key]) => key === this.janela())?.[1]);
   protected readonly currency = formatBRL;
   protected readonly date = formatDate;
@@ -81,7 +84,7 @@ export class TransactionSearch {
     return this.records.filter(record =>
       (!this.mes() || record.date.startsWith(this.mes()!)) &&
       (!this.data() || record.date === this.data()) &&
-      withinCalendar(record.date, this.janela() ?? 'todos', Number(this.dia()) || 31) &&
+      withinCalendar(record.date, this.janela() ?? 'todos', Number(this.dia()) || 31, Number(this.inicio()) || 1, this.regional() === '1') &&
       (!this.recebedor() || record.recipient === this.recebedor()) &&
       (!this.entidade() || record.payer === this.entidade()) &&
       (!status || record.status === status) &&
@@ -115,17 +118,18 @@ export class TransactionSearch {
         </div>
         @switch (mode()) {
           @case ('Árvore de chamadas') {
-            <ul><li>{{ item.events[0].service }}<ul>
-              @for (event of item.events.slice(1); track event.requestId) {
-                <li>{{ event.service }} · {{ event.requestId }}
-                  @if (event.correlation; as link) { <span> · {{ link.kind }}. {{ link.evidence }}</span> }
+            <ol class="network">
+              @for (node of traceTree(); track node.event.requestId) {
+                <li [style.margin-inline-start.rem]="node.depth">
+                  <strong>{{ node.event.service }}</strong> · {{ node.event.requestId }} · Nível {{ node.depth }}
+                  @if (node.event.correlation; as link) { <span> · {{ link.kind }}. {{ link.evidence }}</span> }
                 </li>
               }
-            </ul></li></ul>
+            </ol>
           }
           @case ('Sequência') {
             <ol>@for (event of item.events.slice(1); track event.requestId) {
-              <li>{{ item.events[0].service }} → {{ event.service }} · {{ event.result }}</li>
+              <li>{{ parentService(event) }} → {{ event.service }} · {{ event.result }}</li>
             }</ol>
           }
           @case ('Waterfall') {
@@ -143,7 +147,7 @@ export class TransactionSearch {
             <ol>@for (event of item.events; track event.requestId) {
               <li><strong>{{ event.service }}</strong> · {{ event.result }} · <code>{{ event.requestId }}</code>
                 @if (event.attempt) { · Tentativa {{ event.attempt }} }
-                @if (event.financialId) { · Identificador financeiro atribuído nesta etapa: <code>{{ event.financialId }}</code> }
+                @if (event.financialId) { · Identificador financeiro observado nesta etapa: <code>{{ event.financialId }}</code> }
                 @if (event.correlation; as link) { · Correlação {{ link.kind.toLocaleLowerCase('pt-BR') }}. {{ link.evidence }} }
               </li>
             }</ol>
@@ -204,6 +208,17 @@ export class TransactionDetail {
   protected readonly payloadQuery = signal('');
   protected readonly payloadEvents = computed(() => (this.record()?.events ?? [])
     .filter(event => event.requestId.includes(this.payloadQuery().trim().toUpperCase())));
+  protected readonly traceTree = computed(() => {
+    const events = this.record()?.events ?? [];
+    function branch(parent: string | undefined, depth: number): { event: TraceEvent; depth: number }[] {
+      return events.filter(event => event.parentRequestId === parent)
+        .flatMap(event => [{ event, depth }, ...branch(event.requestId, depth + 1)]);
+    }
+    return branch(undefined, 0);
+  });
+  protected parentService(event: TraceEvent): string {
+    return this.record()?.events.find(candidate => candidate.requestId === event.parentRequestId)?.service ?? 'Origem sem vínculo';
+  }
   protected readonly traceEnd = computed(() => Math.max(1, ...(this.record()?.events ?? [])
     .map(event => event.startMs + event.durationMs)));
   protected readonly comparison = computed(() => this.comparisons().find(item => item.id === this.selected()));

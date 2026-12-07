@@ -1,7 +1,8 @@
 {
   "updated": "2026-12-07",
-  "next": "Revisar o protótipo publicado, fechar os critérios de aceite restantes e registrar a aprovação explícita.",
+  "next": "Verificar com leitor de tela dedicado e registrar o aceite explícito do protótipo publicado.",
   "history": [
+    "Versão para aceite com calendário regional simulado, rede de dois saltos, rastreamento de conflitos e órfãos, frequência explicável e trilha de avaliação de alertas.",
     "Dashboard Pix com indicadores por período, gráfico de evolução, rosca de resultados e navegação lateral por seções, seguindo o modelo-ui.",
     "Protótipo Angular disponibilizado em Site privado próprio, com acesso direto pelo painel.",
     "Candidato para revisão com calendário, coortes, pivô, funil, rastreamento avançado, fila de relatórios e verificação em navegador.",
