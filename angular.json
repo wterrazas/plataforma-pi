@@ -21,7 +21,8 @@
             "assets": [
               {
                 "glob": "**/*",
-                "input": "public"
+                "input": "public",
+                "ignore": ["pix-elastic*.local.json", "pix-elastic*.local.json.tmp"]
               }
             ],
             "styles": ["public/modelo-ui.css", "src/styles.css"]

@@ -1,6 +1,6 @@
 <a class="skip-link" href="#conteudo" (click)="focusContent($event)">Ir ao conteúdo</a>
 <aside [class.open]="menuOpen()" aria-label="Menu da plataforma">
-  <a class="brand" routerLink="/" (click)="menuOpen.set(false)" aria-label="Banpará, início da Plataforma Pix">
+  <a class="brand" routerLink="/" [queryParams]="pixPeriod.period()" (click)="menuOpen.set(false)" aria-label="Banpará, início da Plataforma Pix">
     <img class="logo" [src]="dark() ? 'modelo-ui/banpara-escuro.png' : 'modelo-ui/banpara.png'"
          alt="Banpará" width="138" height="40">
   </a>
@@ -9,7 +9,7 @@
     @for (section of sections; track section.title) {
       <div class="navlabel">{{ section.title }}</div>
       @for (item of section.items; track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.path === '/' }"
+        <a [routerLink]="item.path" [queryParams]="pixPeriod.period()" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.path === '/' }"
            ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
           <i class="bi" [class]="item.icon" aria-hidden="true"></i>{{ item.title }}
         </a>

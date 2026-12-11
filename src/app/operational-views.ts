@@ -1,5 +1,7 @@
+import { PixLoading } from './loading';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DataGrid, DataGridRows } from './data-grid';
 import { DemoAccess } from './access';
 import { DemoOperations } from './operations';
 import { TemporalRisk } from './temporal-risk';
@@ -122,7 +124,7 @@ export class Cases {
 }
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, DataGrid, DataGridRows, PixLoading],
   template: `
     <section class="card pad">
       <h1>{{ area() === 'seguranca' ? 'Segurança de APIs' : 'Performance e qualidade' }}</h1>
@@ -132,7 +134,7 @@ export class Cases {
         </select></div>
       </div>
       @switch (state()) {
-        @case ('loading') { <p role="status">Consultando fonte simulada…</p> }
+        @case ('loading') { <pix-loading activity="Consultando a fonte simulada" /> }
         @case ('error') { <p role="alert">Falha simulada na consulta. Selecione uma fonte disponível para recuperar os dados.</p> }
         @default {
           @if (state() === 'partial') { <p role="status" class="alert info">Fonte parcial. A amostra apresenta apenas outubro.</p> }
@@ -166,12 +168,11 @@ export class Cases {
             <a class="btn" routerLink="/investigacoes">Abrir central de investigações</a>
           } @else {
             <h2>Latência por serviço</h2>
-            <table>
-              <thead><tr><th scope="col">Serviço</th><th scope="col">Chamadas</th><th scope="col">P95</th><th scope="col">Maior duração</th></tr></thead>
-              <tbody>@for (row of services(); track row.name) {
-                <tr><th scope="row">{{ row.name }}</th><td>{{ row.count }}</td><td>{{ row.p95 }} ms</td><td>{{ row.max }} ms</td></tr>
-              }</tbody>
-            </table>
+            <ng-template #latencyRow [pixGridRows]="services()" let-row>
+              <th scope="row">{{ row.name }}</th><td>{{ row.count }}</td><td>{{ row.p95 }} ms</td><td>{{ row.max }} ms</td>
+            </ng-template>
+            <pix-data-grid label="Latência por serviço" [rows]="services()" [rowTemplate]="latencyRow"
+              [columns]="[{ label: 'Serviço', key: 'name' }, { label: 'Chamadas', key: 'count' }, { label: 'P95', key: 'p95' }, { label: 'Maior duração', key: 'max' }]" />
             <p>Resultado financeiro desconhecido em {{ timeouts().length }} de {{ records().length }} operações na amostra.</p>
           }
         }
@@ -213,6 +214,7 @@ export class ServiceHealth {
 }
 
 @Component({
+  imports: [PixLoading],
   template: `
     <section class="card pad">
       <h1>Relatórios</h1>
@@ -231,7 +233,8 @@ export class ServiceHealth {
       <ul aria-live="polite">
         @for (job of operations.jobs(); track job.id) {
           <li>Relatório {{ job.id }} · {{ job.label }} · {{ job.state }}
-            @if (job.state === 'Disponível') {
+            @if (job.state === 'Em processamento') { <pix-loading activity="Preparando relatório" /> }
+            @else if (job.state === 'Disponível') {
               · <a [href]="job.href" [attr.download]="'pix-' + job.id + '.csv'" (click)="record()">Baixar relatório {{ job.id }}</a>
             } @else if (job.state === 'Falhou') {
               · <button class="btn secondary" (click)="operations.queueExport(job.label, job.href, false)">Gerar novamente {{ job.id }}</button>

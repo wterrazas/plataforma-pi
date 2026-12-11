@@ -1,11 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DataGrid, DataGridRows } from './data-grid';
 import { DemoOperations } from './operations';
 import { SyntheticTransactions } from './transactions';
 
 @Component({
   selector: 'pix-temporal-risk',
-  imports: [RouterLink],
+  imports: [RouterLink, DataGrid, DataGridRows],
   template: `
     <section class="card pad">
       <h2>Frequência e risco explicável</h2>
@@ -22,24 +23,17 @@ import { SyntheticTransactions } from './transactions';
           </select>
         </div>
       </div>
-      <div class="table-scroll" tabindex="0" aria-label="Comparação de frequência por pagador">
-        <table>
-          <thead><tr><th scope="col">Pagador</th><th scope="col">Novembro</th><th scope="col">Média anterior</th><th scope="col">Índice</th><th scope="col">Classificação</th></tr></thead>
-          <tbody>
-            @for (row of rows(); track row.payer) {
-              <tr>
-                <th scope="row"><a routerLink="/transacoes" [queryParams]="{entidade: row.payer, mes: '2026-11', dia: endDay()}">{{ row.payer }}</a></th>
-                <td>{{ row.current.length }}</td><td>{{ row.baseline }}</td><td>{{ row.score }} / 100</td>
-                <td>{{ row.reason }}
-                  @if (row.current.length && row.current.length >= limit()) {
-                    <button type="button" class="btn secondary" (click)="link(row.current[0].id)">Registrar {{ row.payer }}</button>
-                  }
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+      <ng-template #riskRow [pixGridRows]="rows()" let-row>
+        <th scope="row"><a routerLink="/transacoes" [queryParams]="{entidade: row.payer, mes: '2026-11', dia: endDay()}">{{ row.payer }}</a></th>
+        <td>{{ row.count }}</td><td>{{ row.baseline }}</td><td>{{ row.score }} / 100</td>
+        <td>{{ row.reason }}
+          @if (row.count && row.count >= limit()) {
+            <button type="button" class="btn secondary" (click)="link(row.current[0].id)">Registrar {{ row.payer }}</button>
+          }
+        </td>
+      </ng-template>
+      <pix-data-grid label="Comparação de frequência por pagador" [rows]="rows()" [rowTemplate]="riskRow"
+        [columns]="[{ label: 'Pagador', key: 'payer' }, { label: 'Novembro', key: 'count' }, { label: 'Média anterior', key: 'baseline' }, { label: 'Índice', key: 'score' }, { label: 'Classificação', key: 'reason' }]" />
       @if (caseId()) { <p role="status">Evidência vinculada a <a routerLink="/investigacoes">{{ caseId() }}</a>.</p> }
       <details>
         <summary>Como ler o índice</summary>
@@ -61,7 +55,7 @@ export class TemporalRisk {
     const score = Math.min(100, Math.round(100 * current.length / this.limit()));
     const reason = current.length > baseline ? 'Acima da referência' :
       current.length >= this.limit() ? 'Recorrência no limiar' : 'Abaixo do limiar';
-    return { payer, current, baseline, score, reason };
+    return { payer, current, count: current.length, baseline, score, reason };
   }));
   protected link(id: string): void {
     this.caseId.set(this.operations.createCase(id, 'Frequência sintética no limiar definido').id);

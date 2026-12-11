@@ -1,0 +1,3 @@
+{
+  "/api/pix/**": {"target": "http://127.0.0.1:4301", "timeout": 240000, "proxyTimeout": 240000}
+}

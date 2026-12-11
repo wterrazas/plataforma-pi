@@ -1,3 +1,4 @@
+import { PixPeriod } from './pix-period';
 import { Component, inject, signal } from '@angular/core';
 import { DemoAccess, profiles, Profile } from './access';
 import { DOCUMENT } from '@angular/common';
@@ -10,6 +11,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
   styleUrl: './app.css',
 })
 export class App {
+  protected readonly pixPeriod = inject(PixPeriod);
   private readonly document = inject(DOCUMENT);
   protected readonly menuOpen = signal(false);
   protected readonly access = inject(DemoAccess);
@@ -39,7 +41,7 @@ export class App {
   protected searchTransactions(event: SubmitEvent, search: HTMLInputElement): void {
     event.preventDefault();
     const query = search.value.trim();
-    void this.router.navigate(['/transacoes'], { queryParams: query ? { busca: query } : {} });
+    void this.router.navigate(['/transacoes'], { queryParams: { ...this.pixPeriod.period(), ...(query ? { busca: query } : {}) } });
   }
 
   protected selectProfile(value: string): void {

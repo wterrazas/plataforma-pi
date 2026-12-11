@@ -1,30 +1,64 @@
 import { Injectable } from '@angular/core';
 
-export type FinancialStatus = 'Liquidada' | 'Rejeitada' | 'Desconhecida';
+export type FinancialStatus = 'Liquidada' | 'Rejeitada' | 'Desconhecida' | 'Débito confirmado' | 'Não mapeado';
+
+export const financialBadgeClass: Record<FinancialStatus, string> = {
+  Liquidada: 'badge',
+  'Débito confirmado': 'badge',
+  Rejeitada: 'badge danger',
+  Desconhecida: 'badge gray',
+  'Não mapeado': 'badge gray',
+};
 
 export interface Transaction {
   id: string;
   amount: number;
   date: string;
+  startedAt?: string;
+  finishedAt?: string;
   payer: string;
   recipient: string;
   status: FinancialStatus;
   events: readonly TraceEvent[];
+  complete?: boolean;
+  identifiers?: Record<string, string>;
 }
 
 export interface TraceEvent {
   requestId: string;
   service: string;
   result: string;
+  startedAt?: string;
   startMs: number;
   durationMs: number;
   parentRequestId?: string;
   financialId?: string;
   attempt?: number;
+  stage?: number;
+  method?: string;
+  httpStatus?: number;
+  loggedDurationMs?: number;
+  outboundErrors?: number;
+  traceId?: string;
+  diagnostic?: { warnings: number; errors: number; exception?: string };
+  indices?: readonly string[];
+  indexPattern?: string;
+  steps?: readonly { offsetMs: number; event: string; httpStatus?: number }[];
   correlation?: { kind: 'Confirmada' | 'Inferida' | 'Conflitante' | 'Órfã'; evidence: string };
 }
 
 export const formatBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+export function httpMethodBadgeClass(method: string): string {
+  switch (method.toUpperCase()) {
+    case 'GET':
+    case 'OPTIONS': return 'badge blue';
+    case 'POST':
+    case 'PATCH': return 'badge';
+    case 'PUT': return 'badge warn';
+    case 'DELETE': return 'badge danger';
+    default: return 'badge gray';
+  }
+}
 export const formatDate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' });
 
 @Injectable({ providedIn: 'root' })

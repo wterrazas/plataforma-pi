@@ -1,83 +1,218 @@
-<section class="card hero">
+﻿<section class="card hero">
   <p class="eyebrow">Monitoramento de operações Pix</p>
   <h1>Bem-Vindo à Plataforma Pix</h1>
-  <p>Acompanhe liquidações, compare resultados e investigue operações sem confirmação financeira.</p>
+  <pix-period-picker />
   <div class="hero-actions">
-    <a class="btn" routerLink="/transacoes">Consultar transações</a>
-    <a class="btn secondary" routerLink="/inteligencia">Comparar períodos</a>
+    <a class="btn" routerLink="/transacoes" [queryParams]="period.period()">Consultar transações</a>
+    <a class="btn secondary" routerLink="/inteligencia" [queryParams]="period.period()">Inteligência transacional</a>
     @if (landing().path !== '/transacoes' && landing().path !== '/inteligencia') {
-      <a class="btn secondary" [routerLink]="landing().path">{{ landing().label }}</a>
+      <a class="btn secondary" [routerLink]="landing().path" [queryParams]="period.period()">{{ landing().label }}</a>
     }
   </div>
 </section>
 
-<section class="grid stats" aria-label="Indicadores do período">
-  <article class="card stat">
-    <span>Transações registradas</span><div class="value">{{ total() }}</div>
-    <a routerLink="/transacoes" [queryParams]="{mes: month() || null}">Ver transações no período</a>
-  </article>
-  <article class="card stat">
-    <span>Volume liquidado</span><div class="value">{{ currency.format(settledValue()) }}</div>
-    <a routerLink="/transacoes" [queryParams]="{mes: month() || null, status: 'Liquidada'}">{{ settled().count }} liquidadas</a>
-  </article>
-  <article class="card stat">
-    <span>Taxa de liquidação</span><div class="value">{{ percent.format(settled().share) }}</div>
-    <progress class="liquidation-progress" [value]="settled().count" [max]="total() || 1" aria-label="Taxa de liquidação"></progress>
-    <p>{{ settled().count }} de {{ total() }} operações</p>
-  </article>
-  <article class="card stat">
-    <span>Resultado desconhecido</span><div class="value">{{ unknown().count }}</div>
-    <a routerLink="/transacoes" [queryParams]="{mes: month() || null, status: 'Desconhecida'}">Investigar operações</a>
-  </article>
-</section>
-
-<div class="grid dash">
-  <section class="card" aria-labelledby="trend-title">
-    <div class="head">
-      <h2 id="trend-title">Evolução das transações</h2>
-      <select class="select" aria-label="Período do dashboard" #period (change)="month.set(period.value)">
-        <option value="">Toda a amostra</option>
-        @for (entry of months; track entry) {
-          <option [value]="entry">{{ displayMonth(entry) }}</option>
-        }
-      </select>
+@if (result(); as state) {
+  @if (state.status === 'loading') {
+    <pix-loading [activity]="state.activity || 'Preparando consulta'" [percent]="state.percent ?? null" />
+  }
+  @else if (state.status === 'error') { <p class="alert info" role="alert">{{ state.message }}</p> }
+  @else if (summary(); as sample) {
+    <section class="grid stats" aria-label="Indicadores do período">
+      <article class="card stat stat-primary">
+        <span>Transações encontradas</span><div class="value">{{ sample.total }}</div>
+        <a routerLink="/transacoes" [queryParams]="period.period()">Ver transações</a>
+      </article>
+      <article class="card stat">
+        <span>Valor liquidado</span><div class="value">{{ currency.format(sample.settledValue) }}</div>
+        <a routerLink="/transacoes" [queryParams]="{...period.period(),status:'Liquidada'}">{{ sample.totals['Liquidada'] }} transações liquidadas</a>
+        @if (sample.settledWithoutValue) { <p>{{ sample.settledWithoutValue }} sem valor registrado.</p> }
+      </article>
+      <article class="card stat">
+        <span>Taxa de liquidação</span><div class="value">{{ sample.total ? percent.format(sample.totals['Liquidada']/sample.total) : '—' }}</div>
+        <a routerLink="/transacoes" [queryParams]="{...period.period(),status:'Liquidada'}">Ver transações liquidadas</a>
+      </article>
+      <article class="card stat">
+        <span>Resultado desconhecido</span><div class="value">{{ sample.totals['Desconhecida'] }}</div>
+        <a routerLink="/transacoes" [queryParams]="{...period.period(),status:'Desconhecida'}">Investigar operações</a>
+      </article>
+    </section>
+    <div class="grid chart-pair">
+      <section class="card" aria-labelledby="evolution-title">
+        <div class="head chart-heading">
+          <h2 id="evolution-title">Evolução das transações</h2>
+          <p class="chart-description">Acompanhe as transações encontradas e liquidadas ao longo do período para identificar picos de volume e horários em que a diferença entre as duas séries aumenta.</p>
+        </div>
+        <div class="pad">
+          <div class="legend" aria-hidden="true">
+            <span><i class="comparison-line current"></i> Encontradas</span>
+            <span><i class="comparison-line settled"></i> Liquidadas</span>
+          </div>
+          <div class="trend-chart">
+            <canvas #evolution class="trend evolution-trend" tabindex="0"
+              aria-label="Evolução das transações. Use as setas para consultar os valores por intervalo."
+              (pointermove)="pointAt($event, evolutionChart)" (pointerdown)="pointAt($event, evolutionChart)"
+              (pointerleave)="clearPoint(evolutionChart)" (focus)="showFirstPoint(evolutionChart)"
+              (blur)="clearPoint(evolutionChart)" (keydown)="movePoint($event, evolutionChart)"></canvas>
+            <div aria-live="polite" aria-atomic="true">
+              @if (evolutionPoint(); as point) {
+                <div class="trend-cursor" aria-hidden="true" [style.left.px]="point.x"></div>
+                @if (point.firstY != null) { <i class="trend-marker current" aria-hidden="true" [style.left.px]="point.x" [style.top.px]="point.firstY"></i> }
+                @if (point.secondY != null) { <i class="trend-marker settled" aria-hidden="true" [style.left.px]="point.x" [style.top.px]="point.secondY"></i> }
+                <div class="trend-tooltip pix-tooltip" [style.--point-x.px]="point.x" [style.--point-y.px]="point.y">
+                  <div class="pix-tooltip-heading"><strong>{{ period.format(point.row.start) }}</strong><small>Até {{ period.format(point.row.end) }}</small></div>
+                  <div class="pix-tooltip-row"><span><i class="pix-tooltip-dot current" aria-hidden="true"></i>Encontradas</span><strong>{{ point.row.total ?? 'Indisponível' }}</strong></div>
+                  <div class="pix-tooltip-row"><span><i class="pix-tooltip-dot settled" aria-hidden="true"></i>Liquidadas</span><strong>{{ point.row.settled ?? 'Indisponível' }}</strong></div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+      <pix-initiation-chart [summary]="sample" />
+      <section class="card">
+        <div class="head chart-heading">
+          <h2 id="comparison-title">Visão comparativa das operações Pix</h2>
+          <p class="chart-description">Compare volume, valor liquidado, taxa de liquidação e tempo de conclusão (P95) com o período anterior de mesma duração para identificar mudanças de desempenho.</p>
+        </div>
+        <div class="comparison-tabs" role="tablist" aria-labelledby="comparison-title">
+          @for (tab of tabs; track tab.key; let tabIndex = $index) {
+            <button type="button" role="tab" [id]="'comparison-' + tab.key" aria-controls="comparison-panel"
+              [attr.aria-selected]="metric() === tab.key" [tabIndex]="metric() === tab.key ? 0 : -1"
+              (click)="metric.set(tab.key)" (keydown)="moveTab($event, tabIndex)">
+              <span>{{ tab.label }}</span>
+              <strong>{{ metricValue(tab.key, sample.metrics[tab.key]) }}</strong>
+              @if (variation(sample,tab.key); as delta) {
+                <span class="variation" [class]="delta.direction">{{ delta.label }}</span>
+              } @else {
+                <span class="variation">Variação indisponível</span>
+              }
+            </button>
+          }
+        </div>
+        <div class="pad" id="comparison-panel" role="tabpanel" [attr.aria-labelledby]="'comparison-' + metric()">
+          <div class="legend" aria-hidden="true">
+            <span><i class="comparison-line current"></i> Período atual</span>
+            <span><i class="comparison-line previous"></i> Período anterior</span>
+          </div>
+          <div class="trend-chart">
+            <canvas #trend class="trend" tabindex="0"
+              aria-label="Comparação por intervalo. Use as setas para percorrer os pontos."
+              (pointermove)="pointAt($event)" (pointerdown)="pointAt($event)" (pointerleave)="clearPoint()"
+              (focus)="showFirstPoint()" (blur)="clearPoint()" (keydown)="movePoint($event)"></canvas>
+            <div aria-live="polite" aria-atomic="true">
+              @if (selected(); as point) {
+                <div class="trend-cursor" aria-hidden="true" [style.left.px]="point.x"></div>
+                @if (point.firstY != null) { <i class="trend-marker current" aria-hidden="true" [style.left.px]="point.x" [style.top.px]="point.firstY"></i> }
+                @if (point.secondY != null) { <i class="trend-marker previous" aria-hidden="true" [style.left.px]="point.x" [style.top.px]="point.secondY"></i> }
+                <div class="trend-tooltip pix-tooltip" [style.--point-x.px]="point.x" [style.--point-y.px]="point.y">
+                  <div class="pix-tooltip-heading">
+                    <strong>{{ metricLabel() }}</strong>
+                    @if (!sample.issues.length && !sample.previous?.issues?.length && sample.coverage.state !== 'partial' && sample.previous?.coverage?.state !== 'partial') {
+                      @if (metricChange(metric(),point.row[metric()],point.previous?.[metric()]); as delta) {
+                        <span class="pix-tooltip-change" [class]="delta.direction"><span aria-hidden="true">{{ delta.indicator }}</span> {{ delta.label }}</span>
+                      }
+                    }
+                  </div>
+                  <div class="pix-tooltip-row">
+                    <span><i class="pix-tooltip-dot current" aria-hidden="true"></i>Atual</span><strong>{{ metricValue(metric(), point.row[metric()]) }}</strong>
+                    <small>{{ period.format(point.row.start) }} até {{ period.format(point.row.end) }}</small>
+                  </div>
+                  @if (point.previous; as previous) {
+                    <div class="pix-tooltip-row">
+                      <span><i class="pix-tooltip-dot previous" aria-hidden="true"></i>Anterior</span><strong>{{ metricValue(metric(), previous[metric()]) }}</strong>
+                      <small>{{ period.format(previous.start) }} até {{ period.format(previous.end) }}</small>
+                    </div>
+                  } @else {
+                    <div class="pix-tooltip-row"><span><i class="pix-tooltip-dot previous" aria-hidden="true"></i>Anterior</span><strong>Indisponível</strong></div>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="institution-title">
+        <div class="head chart-heading">
+          <h2 id="institution-title">Valor liquidado por instituição recebedora</h2>
+          <p class="chart-description">Identifique as instituições que concentram o valor liquidado e compare os horários de pico com o período anterior.</p>
+        </div>
+        <div class="pad">
+          @if (institution(); as receiver) {
+            <div class="institution-highlight" aria-live="polite">
+              <span>{{ receiver.name }}</span>
+              <div>
+                <strong>{{ currency.format(receiver.value) }}</strong>
+                @if (metricChange('value', receiver.value, receiver.previousValue); as delta) {
+                  <span class="pix-tooltip-change" [class]="delta.direction" aria-label="Variação em relação ao período anterior">
+                    <span aria-hidden="true">{{ delta.indicator }}</span> {{ delta.label }}
+                  </span>
+                } @else {
+                  <span class="pix-tooltip-change">Variação indisponível</span>
+                }
+              </div>
+            </div>
+            <ul class="institution-ranking" aria-label="Instituições com maior valor liquidado">
+              @for (item of sample.institutions; track item.ispb; let rank = $index) {
+                <li>
+                  <button type="button" [attr.aria-pressed]="receiver.ispb === item.ispb" (click)="institutionId.set(item.ispb)"
+                    (keydown)="moveInstitution($event,rank)">
+                    <span>{{ item.name }}</span>
+                    <strong>{{ currency.format(item.value) }}</strong>
+                    <small [attr.aria-label]="item.share === null ? 'Participação indisponível' : percent.format(item.share) + ' do total'">
+                      {{ item.share === null ? '—' : percent.format(item.share) }}
+                    </small>
+                  </button>
+                </li>
+              }
+            </ul>
+            <div class="legend" aria-hidden="true">
+              <span><i class="comparison-line current"></i> Período atual</span>
+              <span><i class="comparison-line previous"></i> Período anterior</span>
+            </div>
+            <div class="trend-chart">
+              <canvas #institutionTrend class="trend" tabindex="0"
+                aria-label="Valor liquidado por intervalo. Use as setas para percorrer os pontos."
+                (pointermove)="pointAt($event,institutionChart)" (pointerdown)="pointAt($event,institutionChart)"
+                (pointerleave)="clearPoint(institutionChart)" (focus)="showFirstPoint(institutionChart)"
+                (blur)="clearPoint(institutionChart)" (keydown)="movePoint($event,institutionChart)"></canvas>
+              <div aria-live="polite" aria-atomic="true">
+                @if (institutionPoint(); as point) {
+                  <div class="trend-cursor" aria-hidden="true" [style.left.px]="point.x"></div>
+                  @if (point.firstY != null) { <i class="trend-marker current" aria-hidden="true" [style.left.px]="point.x" [style.top.px]="point.firstY"></i> }
+                  @if (point.secondY != null) { <i class="trend-marker previous" aria-hidden="true" [style.left.px]="point.x" [style.top.px]="point.secondY"></i> }
+                  <div class="trend-tooltip pix-tooltip" [style.--point-x.px]="point.x" [style.--point-y.px]="point.y">
+                    <div class="pix-tooltip-heading">
+                      <strong>{{ receiver.name }}</strong>
+                      @if (metricChange('value', point.row.value, point.previous?.value); as delta) {
+                        <span class="pix-tooltip-change" [class]="delta.direction">
+                          <span aria-hidden="true">{{ delta.indicator }}</span> {{ delta.label }}
+                        </span>
+                      } @else {
+                        <span class="pix-tooltip-change">Variação indisponível</span>
+                      }
+                    </div>
+                    <div class="pix-tooltip-row">
+                      <span><i class="pix-tooltip-dot current" aria-hidden="true"></i>Atual</span>
+                      <strong>{{ metricValue('value',point.row.value) }}</strong>
+                      <small>{{ period.format(point.row.start) }} até {{ period.format(point.row.end) }}</small>
+                    </div>
+                    <div class="pix-tooltip-row">
+                      <span><i class="pix-tooltip-dot previous" aria-hidden="true"></i>Anterior</span>
+                      <strong>{{ metricValue('value',point.previous?.value) }}</strong>
+                      @if (point.previous; as previous) {
+                        <small>{{ period.format(previous.start) }} até {{ period.format(previous.end) }}</small>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          } @else {
+            <p role="status">Nenhum pagamento liquidado com valor e ISPB do recebedor no período.</p>
+          }
+        </div>
+      </section>
+      <pix-diagnostic-chart [tabs]="sample.diagnostics" />
     </div>
-    <div class="pad">
-      <div class="legend" aria-hidden="true">
-        <span><i class="bullet total"></i> Registradas</span><span><i class="bullet liquidated"></i> Liquidadas</span>
-      </div>
-      <canvas #trend class="trend" aria-hidden="true"></canvas>
-      <details class="trend-data">
-        <summary>Ver dados do gráfico</summary>
-        <table>
-          <thead><tr><th scope="col">Data</th><th scope="col">Registradas</th><th scope="col">Liquidadas</th></tr></thead>
-          <tbody>
-            @for (row of trendData(); track row.date) {
-              <tr><th scope="row"><a routerLink="/transacoes" [queryParams]="{data: row.date}">{{ row.label }}</a></th>
-                <td>{{ row.total }}</td><td>{{ row.settled }}</td></tr>
-            }
-          </tbody>
-        </table>
-      </details>
-      <p class="sample-note">Dados sintéticos. O gráfico exibe os dias com registros na amostra.</p>
-    </div>
-  </section>
-  <section class="card" aria-labelledby="status-title">
-    <div class="head"><h2 id="status-title">Resultado financeiro</h2></div>
-    <div class="pad">
-      <div class="ring" [style.background]="ring()" aria-hidden="true">
-        <div><strong>{{ total() }}</strong><small>transações</small></div>
-      </div>
-      <ul class="status-list">
-        @for (status of statuses(); track status.value) {
-          <li>
-            <a routerLink="/transacoes" [queryParams]="{mes: month() || null, status: status.value}">
-              <i class="bullet" [class]="status.color" aria-hidden="true"></i>{{ status.name }}
-            </a>
-            <span>{{ status.count }} · <strong>{{ percent.format(status.share) }}</strong></span>
-          </li>
-        }
-      </ul>
-    </div>
-  </section>
-</div>
+  }
+}

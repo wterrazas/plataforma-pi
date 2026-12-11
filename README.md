@@ -29,3 +29,26 @@ Para atualizar o painel junto com o candidato no mesmo Site:
 npm run build -- --base-href /prototipo/ --output-path dist/revisao
 node painel/build.mjs dist/painel dist/revisao/browser
 ```
+
+## Consulta por período no Elasticsearch
+
+Execute a API e o Angular em dois terminais. Configure `PIX_ELASTIC_URL` e `PIX_ELASTIC_AUTH` somente no ambiente do terminal da API (o segundo usa o formato usuário:senha).
+
+```sh
+npm run pix:api
+npm start
+```
+
+Abra o dashboard, escolha o período e clique em **Aplicar**. Sem parâmetros, o aplicativo abre em **Última hora**. O link inclui `de` e `ate`, em ISO 8601, e pode ser reutilizado para reproduzir a consulta. O proxy local encaminha `/api/pix/**` para a API em loopback na porta 4301. Em outra hospedagem, configure a mesma rota reversa com acesso autenticado. O servidor local foi configurado para desenvolvimento em loopback e não implementa autenticação de usuários.
+
+A API consulta `pix-chave-enderecamento*`, `pix-pagamento-instantaneo*` e `pix-autorizador*` em modo somente leitura. A referência de inclusão é o primeiro log da requisição da ordem de pagamento, com a janela `[de, ate)` em UTC. A consulta auxiliar busca cabeçalhos por RequestId até cinco minutos antes da janela para detectar ordens já iniciadas. As demais etapas da jornada são correlacionadas dentro da janela selecionada. Um vínculo cujo outro extremo não foi encontrado pode deixar a jornada incompleta. Retransmissões com RequestIds distintos fora dessa janela de correlação podem não ser reconhecidas como a mesma ordem. O EndToEnd é deduplicado dentro de cada consulta. O sucesso em `/efetivarDebitoOrdemPagamento`, com o identificador do autorizador correspondente, comprova a liquidação prévia neste fluxo e mantém a operação nos indicadores de débito confirmado.
+
+O backend usa scroll para ler lotes de logs e aplicar a correlação. A lista usa paginação no servidor sobre o conjunto correlacionado e um desempate estável pelo EndToEnd. Dashboard e Inteligência usam os indicadores calculados sobre todo esse conjunto. A Inteligência oferece comparativo mensal, etapas, pivô dos 25 nomes com maior volume e coortes por primeiro mês observado na janela. Um limite de documentos (`PIX_MAX_LOG_DOCUMENTS`, padrão 750 mil), incluindo limites por leitura de etapa, protege o processo. Quando atingido, o resultado é identificado como parcial. O período pedido é preservado mesmo acima de 30 dias. A cache em memória é limitada a duas consultas e expira em cinco minutos. A API entrega os corpos de uma única chamada sob demanda. A fonte validada usa Elasticsearch 7.9.2. PIT combinado com search_after exige 7.10 ou superior, por isso a ingestão da janela usa scroll.
+
+O fuso existente é `America/Sao_Paulo`, configurável por `PIX_TIME_ZONE`. Na ausência de configuração da API na interface, o fallback é `America/Belem`. A cobertura fica indeterminada por padrão. Configure `PIX_COVERAGE_FROM` e `PIX_COVERAGE_TO` apenas quando houver evidência operacional de cobertura contínua. A série deixa lacunas quando a ausência de operações não puder ser confirmada.
+
+Para manter os atalhos ao Kibana Discover, defina `PIX_KIBANA_DISCOVER_URL` e `PIX_KIBANA_INDEX_PATTERN_ID` no ambiente da API. O importador legado permanece disponível para exportação local e não é usado pelo Angular.
+
+```sh
+node --test scripts/pix-period.test.mjs
+```
