@@ -65,6 +65,8 @@ node --test scripts/pix-period.test.mjs scripts/pix-receiving.test.mjs
 
 ### Retomar o desenvolvimento
 
+Ao concluir uma interação que altere o projeto, registre as mudanças em um commit e publique-o na branch `main` de `wterrazas/plataforma-pi` no GitHub.
+
 - Abra **Pagamentos**, **Recebimentos - Canal Principal** ou **Recebimentos - Canal Secundário** pelo menu **Visão geral**. Pagamentos inicia em **Últimos 15 minutos**. Os canais de recebimento têm períodos independentes.
 - Em desenvolvimento, use `node --watch scripts/pix-api.mjs` no terminal da API para recarregar alterações de backend. Execute `npm start` no outro terminal. Credenciais do Elasticsearch e configuração do Kibana ficam nas variáveis de ambiente.
 - Pagamentos carrega o resumo atual antes dos gráficos comparativos. As consultas reaproveitam blocos de logs e buscam a lista detalhada da jornada ao abrir a operação.
