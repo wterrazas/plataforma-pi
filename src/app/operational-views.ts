@@ -4,64 +4,7 @@ import { RouterLink } from '@angular/router';
 import { DataGrid, DataGridRows } from './data-grid';
 import { DemoAccess } from './access';
 import { DemoOperations } from './operations';
-import { TemporalRisk } from './temporal-risk';
-import { formatBRL, SyntheticTransactions } from './transactions';
-
-@Component({
-  imports: [RouterLink, TemporalRisk],
-  template: `
-    <section class="card pad">
-      <h1>Fraudes e regras</h1>
-      <p>Teste regras de valor sobre os seis registros históricos sintéticos. Uma ocorrência gera um sinal para revisão.</p>
-      <form class="actions" (submit)="add($event, title, limit, requiredStatus.value)">
-        <div class="field"><label for="rule">Nome da regra</label><input #title id="rule" name="nome" required maxlength="60"></div>
-        <div class="field"><label for="limit">Limite em reais</label><input #limit id="limit" name="limite" type="number" min="0.01" step="0.01" required></div>
-        <div class="field"><label for="rule-status">Resultado exigido</label>
-          <select id="rule-status" #requiredStatus><option value="">Qualquer resultado</option>
-            @for (status of statuses; track status) { <option>{{ status }}</option> }
-          </select>
-        </div>
-        <button class="btn" type="submit">Criar regra simulada</button>
-      </form>
-      @for (rule of operations.rules(); track rule.id) {
-        <section class="card pad">
-          <h2>{{ rule.title }}</h2>
-          <p>Valor a partir de {{ currency.format(rule.threshold) }} · {{ rule.active ? 'Ativa' : 'Pausada' }} @if (rule.status) { · Resultado {{ rule.status }} }</p>
-          <div class="actions">
-            <button class="btn secondary" (click)="operations.toggleRule(rule.id)">{{ rule.active ? 'Pausar' : 'Ativar' }} {{ rule.title }}</button>
-            <button class="btn secondary" (click)="tested.set(rule.id)">Testar {{ rule.title }}</button>
-          </div>
-          @if (tested() === rule.id) {
-            <p role="status">{{ results().length }} {{ results().length === 1 ? 'sinal' : 'sinais' }} em {{ total }} operações.</p>
-            <ul>@for (match of results(); track match.id) {
-              <li><a [routerLink]="['/transacoes', match.id]">{{ match.id }}</a> · {{ currency.format(match.amount) }} atingiu o limite.</li>
-            }</ul>
-          }
-        </section>
-      }
-    </section>
-    <pix-temporal-risk />
-  `,
-})
-export class FraudRules {
-  protected readonly operations = inject(DemoOperations);
-  private readonly records = inject(SyntheticTransactions).records;
-  protected readonly currency = formatBRL;
-  protected readonly total = this.records.length;
-  protected readonly tested = signal(0);
-  protected readonly statuses = ['Liquidada', 'Rejeitada', 'Desconhecida'] as const;
-  protected readonly results = computed(() => {
-    const rule = this.operations.rules().find(item => item.id === this.tested());
-    return rule ? this.records.filter(item => item.amount >= rule.threshold && (!rule.status || rule.status === item.status)) : [];
-  });
-  protected add(event: Event, title: HTMLInputElement, limit: HTMLInputElement, status: string): void {
-    event.preventDefault();
-    this.operations.addRule(title.value, limit.valueAsNumber, this.statuses.find(value => value === status));
-    title.value = '';
-    limit.value = '';
-    title.focus();
-  }
-}
+import { SyntheticTransactions } from './transactions';
 
 @Component({
   imports: [RouterLink],

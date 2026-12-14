@@ -1,0 +1,21 @@
+:host { display:block; }
+.fraud-summary { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));margin-block:16px; }
+.fraud-summary .stat { color:var(--text);text-align:start;font:inherit; }
+.fraud-summary button:is(:hover,:focus-visible) { background:var(--soft); }
+.fraud-tabs { display:flex;flex-wrap:wrap;background:var(--soft);border-bottom:1px solid var(--line); }
+.fraud-tabs button { padding:12px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--text);font:inherit; }
+.fraud-tabs button[aria-selected=true] { border-bottom-color:var(--primary);background:var(--card);color:var(--primary); }
+.fraud-charts { grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));align-items:stretch; }
+.fraud-charts .card { margin:0;min-inline-size:0; }
+.fraud-bars { list-style:none;padding:0;margin:0; }
+.fraud-bars button { display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,1fr) auto;align-items:center;gap:8px;
+  width:100%;padding:8px;border:0;background:transparent;color:var(--text);text-align:start;font:inherit; }
+.fraud-bars button:is(:hover,:focus-visible):not(:disabled) { background:var(--soft); }
+.fraud-bars progress { width:100%;height:7px;accent-color:var(--primary); }
+.extra-signal,.fraud-timeline small { display:block; }
+.fraud-timeline { margin-inline-start:8px;padding-inline-start:20px;border-inline-start:1px solid var(--line); }
+.fraud-timeline li { padding:5px; }
+@media (max-width:520px) {
+  .fraud-bars button { grid-template-columns:minmax(0,1fr) auto; }
+  .fraud-bars progress { grid-column:1/-1;grid-row:2; }
+}
