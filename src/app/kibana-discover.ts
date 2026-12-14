@@ -33,8 +33,9 @@ export function discoverLink(config: KibanaDiscoverConfig, event: TraceEvent): s
   const to = new Date(started + event.durationMs + fiveMinutes).toISOString();
   const globalState = '(time:(from:' + quote(from) + ',to:' + quote(to) + '))';
   // Discover adds the Time column from the index pattern's configured time field.
+  const lookup = event.documentId ? '_id: ' + JSON.stringify(event.documentId) : 'RequestId.keyword: ' + JSON.stringify(event.requestId);
   const appState = '(columns:!(' + columns.join(',') + '),filters:!(),index:' + quote(config.indexPatternId) +
-    ',query:(language:kuery,query:' + quote('RequestId.keyword: ' + JSON.stringify(event.requestId) + ' and ' + indexFilter) +
+    ',query:(language:kuery,query:' + quote(lookup + ' and ' + indexFilter) +
     "),sort:!(!('@timestamp',asc)))";
   url.hash = '/?_g=' + encodeURIComponent(globalState) + '&_a=' + encodeURIComponent(appState);
   return url.href;

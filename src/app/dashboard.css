@@ -1,26 +1,7 @@
-:host { display: block; --chart-total: #2f368e; --chart-settled: #27bc94; --chart-previous: #517eb9; --indicator-start: var(--primary); --indicator-end: #384da4; }
-:host-context(body.dark) { --chart-total: var(--primary); --chart-previous: #7bc2fa; --indicator-start: #2f368e; }
-.hero { overflow: hidden; }
-.hero::after {
-  width: 276px;
-  height: 276px;
-  right: -40px;
-  top: -70px;
-  border: 0;
-  border-radius: 0;
-  background: #2f368e12;
-  mask: url("../../public/modelo-ui/pix-symbol.svg") center / contain no-repeat;
-}
-.hero .eyebrow { color: var(--primary); margin-top: 0; }
-.hero h1 { font-size: clamp(1.55rem, 3vw, 1.8rem); margin: 0; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+:host { display: block; --chart-total: #2f368e; --chart-settled: #27bc94; --chart-previous: #517eb9; }
+:host-context(body.dark) { --chart-total: var(--primary); --chart-previous: #7bc2fa; }
 .stats .card { margin-top: 0; }
 .stat a { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
-.stat-primary {
-  background: linear-gradient(125deg, var(--indicator-start) 20%, var(--indicator-end));
-  color: #fff;
-}
-.stat.stat-primary a { color: inherit; }
 .stat .value { font-variant-numeric: tabular-nums; }
 .stat p { margin: 4px 0 0; font-size: 12px; }
 .liquidation-progress { display: block; width: 100%; height: 9px; }

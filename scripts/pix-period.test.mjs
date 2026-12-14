@@ -1,9 +1,26 @@
 ﻿import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze, institutionRanking, listPage, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
-import { queryPix, queryPixSteps } from './pix-elastic.mjs';
+import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs } from './pix-elastic.mjs';
 
 const period = {start:'2026-12-07T12:00:00.000Z',end:'2026-12-07T13:00:00.000Z'};
+
+test('oculta a chave da autenticação e preserva a chave nas chamadas Pix', async () => {
+  const hits = ['/APIControleCanais/v1/autenticar','/pix/v1/consultar'].map(path => ({
+    _source:{
+      '@timestamp':period.start,
+      Uri:'https://fixture.test'+path,
+      Context:{Request:{BodyString:'{"usuario":"fixture","chave":"valor-de-teste"}'}},
+    },
+  }));
+  const calls = await readHttpClientLogs({
+    ...period,base:'http://fixture.test',credentials:'fixture',signal:new AbortController().signal,
+    event:{indexPattern:'pix-fixture*',requestId:'fixture'},
+    fetcher:async () => Response.json({hits:{hits}}),
+  });
+  assert.deepEqual(JSON.parse(calls[0].request),{usuario:'fixture',chave:'[Oculto]'});
+  assert.equal(JSON.parse(calls[1].request).chave,'valor-de-teste');
+});
 const record = (id, initiatedAt, status = 'Débito confirmado') => ({
   id, initiatedAt, status, amount:5, complete:false, identifiers:{}, events:[],
 });
@@ -88,14 +105,16 @@ test('barras de iniciação e drill-down usam os mesmos limites e classificaçõ
   const window = {start:'2026-12-07T12:01:00Z',end:'2026-12-07T12:14:00Z'};
   const rows = [
     {...record('qr', window.start, 'Liquidada'), initiationType:'QRCODE_DINAMICO', amount:45.67},
-    {...record('qr2', '2026-12-07T12:05:59Z'), initiationType:'QRCODE_DINAMICO'},
-    {...record('próxima', '2026-12-07T12:06:00Z', 'Liquidada'), initiationType:'QRCODE_DINAMICO'},
+    {...record('qr2', '2026-12-07T12:03:09Z'), initiationType:'QRCODE_DINAMICO'},
+    {...record('próxima', '2026-12-07T12:03:10Z', 'Liquidada'), initiationType:'QRCODE_DINAMICO'},
     {...record('manual', window.start), initiationType:'MANUAL'},
     {...record('outro', window.start), initiationType:'OUTRO_TIPO'},
     record('sem-tipo', window.start),
   ];
   const summary = summarize(rows,window,[],null);
-  const [bucket, next, last] = summary.initiationSeries;
+  assert.equal(summary.initiationSeries.length,6);
+  const [bucket, next] = summary.initiationSeries;
+  const last = summary.initiationSeries.at(-1);
   assert.equal(last.end,'2026-12-07T12:14:00.000Z');
   assert.equal(bucket.total,5);
   assert.equal(next.total,1);
@@ -218,6 +237,63 @@ test('jornada distingue status da API, erros de chamadas internas e diagnóstico
   assert.equal(event.loggedDurationMs,15.5);
   assert.deepEqual(event.diagnostic,{warnings:1,errors:1,exception:'System.TimeoutException'});
   assert.equal(event.traceId,'123456789abcdef0123456789abcdef0');
+});
+
+test('metadados resumidos preservam os limites e as evidências da jornada', async () => {
+  const finished = '2026-12-07T12:00:09.000Z';
+  const evidence = {RequestId:'compacto', RequestPath:orderPath, '@timestamp':period.start,
+    EventId:{Id:2}, messageTemplate:'HTTP Client respondeu', StatusCode:503, level:'Warning'};
+  const fetcher = elasticFixture([...order('compacto',period.start),evidence]);
+  let compactSearches = 0;
+  const result = await queryPix({...period,base:'http://fixture.test',credentials:'fixture',
+    fetcher: (url,init) => {
+      const body = JSON.parse(init.body);
+      if (!body.post_filter) return fetcher(url,init);
+      compactSearches++;
+      return Response.json({
+        hits:{total:{value:1},hits:[{_source:evidence}]},
+        aggregations:{requests:{sum_other_doc_count:0,buckets:[{
+          key:'compacto',doc_count:5,first:{value:Date.parse(period.start)},last:{value:Date.parse(finished)},
+          inbound:{first:{value:Date.parse(period.start)}},response:{last:{value:Date.parse(finished)}},
+          indexes:{sum_other_doc_count:0,buckets:[{key:'pix-pagamento-instantaneo-test'}]},
+          evidence:{doc_count:1},
+        }]}},
+      });
+    },
+  });
+  assert.equal(compactSearches,1);
+  assert.deepEqual(result.issues,[]);
+  const [event] = result.records[0].events;
+  assert.equal(event.durationMs,9000);
+  assert.equal(event.responseRecorded,true);
+  assert.equal(event.outboundErrors,1);
+  assert.deepEqual(event.diagnostic,{warnings:1,errors:0});
+  assert.ok(event.indices.includes('pix-pagamento-instantaneo-test'));
+});
+
+test('janela móvel reaproveita os logs anteriores sem incluir pagamentos fora do novo período', async () => {
+  const stageCache = createStageLogCache();
+  const source = elasticFixture([
+    ...order('fora', '2026-12-07T12:00:02Z'),
+    ...order('reaproveitado', '2026-12-07T12:10:00Z'),
+    ...order('novo', '2026-12-07T13:01:00Z'),
+  ]);
+  const windows = [];
+  const options = {base:'http://fixture.test',credentials:'fixture',stageCache,
+    fetcher: (url,init) => {
+      const filters = JSON.parse(init.body).query?.bool.filter;
+      if (filters?.some(filter => filter.term?.['RequestPath.keyword'] === orderPath)) {
+        windows.push(filters[0].range['@timestamp']);
+      }
+      return source(url,init);
+    },
+  };
+  await queryPix({...period,...options});
+  windows.length = 0;
+  const result = await queryPix({...options,start:'2026-12-07T12:02:00Z',end:'2026-12-07T13:02:00Z'});
+  assert.deepEqual(result.issues,[]);
+  assert.deepEqual(result.records.map(row => row.id).sort(),['novo','reaproveitado']);
+  assert.deepEqual(windows,[{gte:period.end,lt:'2026-12-07T13:02:00.000Z'}]);
 });
 
 test('decodificação de QR Code preenche a etapa 1 quando não há consulta de chave', async () => {

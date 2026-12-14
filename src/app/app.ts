@@ -19,7 +19,9 @@ export class App {
   private readonly router = inject(Router);
   protected readonly sections = [
     { title: 'Visão geral', items: [
-      { path: '/', title: 'Dashboard', icon: 'bi-speedometer2' },
+      { path: '/', title: 'Pagamentos', icon: 'bi-speedometer2' },
+      { path: '/recebimentos/principal', title: 'Recebimentos - Canal Principal', icon: 'bi-speedometer2', independentPeriod: true },
+      { path: '/recebimentos/secundario', title: 'Recebimentos - Canal Secundário', icon: 'bi-speedometer2', independentPeriod: true },
     ] },
     { title: 'Operações Pix', items: [
       { path: '/transacoes', title: 'Transações', icon: 'bi-arrow-left-right' },

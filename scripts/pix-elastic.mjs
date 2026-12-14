@@ -9,6 +9,78 @@ const qrStage = ['pix-iniciacao*', '/iniciacaopagamentopix-api/legado/decodifica
 export const queryPixSteps = stages.length + 5; // QR, URI, metadados, limites e correlação.
 const requestBatchSize = 1000;
 const maxConcurrentBatches = 8;
+const stageIntervalMs = 15 * 60_000;
+
+export function createStageLogCache() {
+  const entries = new Map();
+  let size = 0;
+  return {
+    get(key) {
+      const entry = entries.get(key);
+      if (!entry || entry.expires <= Date.now()) return undefined;
+      entries.delete(key);
+      entries.set(key, entry);
+      return entry.hits;
+    },
+    set(key, hits) {
+      const bytes = Buffer.byteLength(JSON.stringify(hits));
+      const budget = 64 * 1024 * 1024;
+      if (bytes > budget) return;
+      if (entries.has(key)) size -= entries.get(key).bytes;
+      entries.delete(key);
+      entries.set(key, {hits, bytes, expires: Date.now() + 5 * 60_000});
+      size += bytes;
+      while (size > budget || entries.size > 100) {
+        const oldest = entries.keys().next().value;
+        size -= entries.get(oldest).bytes;
+        entries.delete(oldest);
+      }
+    },
+  };
+}
+
+function logStep(source) {
+  const name = source.EventId?.Name;
+  return {
+    time: Date.parse(source['@timestamp']),
+    event: /^[A-Za-z][A-Za-z0-9]{0,60}$/.test(name ?? '') ? name :
+      source.HttpMethod ? 'Chamada HTTP interna' : 'Registro interno',
+    ...(Number.isInteger(source.StatusCode) && {httpStatus:source.StatusCode}),
+  };
+}
+
+export async function readPaymentSteps({start, end, events, ...connection}) {
+  const elastic = elasticClient(connection);
+  const indexes = new Map();
+  for (const event of events) {
+    if (!indexes.has(event.indexPattern)) indexes.set(event.indexPattern, new Map());
+    indexes.get(event.indexPattern).set(event.requestId, event);
+  }
+  await readBatches(requestBatches(indexes), async ({index, rows, ids}) => {
+    let page = await elastic('/' + index + '/_search?scroll=2m', {
+      size: 1000, sort: ['_doc'], timeout: '20s',
+      _source: ['@timestamp','RequestId','EventId','HttpMethod','StatusCode'],
+      query: {bool:{filter:[
+        {range:{'@timestamp':{gte:start, lt:end}}},
+        {terms:{'RequestId.keyword':ids}},
+      ]}},
+    });
+    try {
+      while (true) {
+        if (page.timed_out || page._shards?.failed) throw Error('Logs da etapa indisponíveis');
+        for (const {_source:source} of page.hits.hits) rows.get(source.RequestId).steps.push(logStep(source));
+        if (page.hits.hits.length < 1000) break;
+        page = await elastic('/_search/scroll', {scroll:'2m',scroll_id:page._scroll_id});
+      }
+    } finally {
+      if (page._scroll_id) await elastic('/_search/scroll', {scroll_id:[page._scroll_id]}, 'DELETE').catch(() => {});
+    }
+  });
+  for (const event of events) {
+    const first = Date.parse(event.startedAt);
+    event.steps = event.steps.sort((a,b) => a.time - b.time).map(({time,...step}) => ({...step,offsetMs:time-first}));
+  }
+}
 
 function* requestBatches(indexes) {
   for (const [index, rows] of indexes) {
@@ -75,7 +147,7 @@ function collect(groups, source) {
   }
 }
 
-function elasticClient({base, credentials, signal, fetcher = fetch}) {
+export function elasticClient({base, credentials, signal, fetcher = fetch}) {
   return async (path, body, method = 'POST') => {
     const response = await fetcher(base.replace(/\/$/, '') + path, {
       method,
@@ -89,6 +161,15 @@ function elasticClient({base, credentials, signal, fetcher = fetch}) {
     if (!response.ok) throw Error('Elasticsearch HTTP ' + response.status);
     return response.json();
   };
+}
+
+function hideAuthenticationKey(body, endpoint) {
+  if (body === undefined || !/\/apicontrolecanais\/v1\/autenticar\/?(?:[?#]|$)/i.test(endpoint ?? '')) return body;
+  try {
+    return JSON.stringify(JSON.parse(body,(key,value) => key.toLowerCase() === 'chave' ? '[Oculto]' : value));
+  } catch {
+    return '[Oculto]';
+  }
 }
 
 export async function readHttpClientLogs({start, end, event, ...connection}) {
@@ -126,7 +207,7 @@ export async function readHttpClientLogs({start, end, event, ...connection}) {
         calls.push({ url, requested, responded, method: request?.Method ?? source.RequestMethod ?? source.HttpMethod,
           ...(Number.isInteger(status) && {status}),
           ...(Number.isFinite(elapsed) && elapsed >= 0 && {durationMs:elapsed}),
-          request: body(request), response: body(response) });
+          request: hideAuthenticationKey(body(request),url), response: body(response) });
       }
       if (page.hits.hits.length < 500) break;
       const next = await elastic('/_search/scroll', { scroll: '2m', scroll_id: page._scroll_id });
@@ -138,7 +219,7 @@ export async function readHttpClientLogs({start, end, event, ...connection}) {
   return calls.sort((a, b) => a.requested - b.requested || a.responded - b.responded);
 }
 
-export async function queryPix({start, end, base, credentials, timeZone = 'America/Sao_Paulo', signal = new AbortController().signal, maxDocuments = Infinity, fetcher = fetch, onProgress = () => {}}) {
+export async function queryPix({start, end, base, credentials, timeZone = 'America/Sao_Paulo', signal = new AbortController().signal, maxDocuments = Infinity, fetcher = fetch, onProgress = () => {}, stageCache}) {
   const issues = new Set();
   let reads = 0;
   let examined = 0;
@@ -160,15 +241,17 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
     return data;
   }
 
-  async function scroll(index, filters, fields, consume, limit = maxDocuments, timeRange = range) {
+  async function scroll(index, filters, fields, consume, limit = maxDocuments, timeRange = range, summary) {
     const pageSize = fields.includes('Body') ? 2500 : 5000;
     let page = await elastic('/' + index + '/_search?scroll=2m&allow_no_indices=false', {
       size: Math.min(pageSize, limit, maxDocuments - examined), sort: ['_doc'], track_total_hits: true, timeout: '20s', _source: fields,
       query: { bool: { filter: [timeRange, ...filters] } },
+      ...summary?.search,
     });
     const total = page.hits.total.value;
     let count = 0;
     try {
+      if (summary && !summary.accept(page)) return null;
       while (page.hits.hits.length) {
         const remaining = Math.min(maxDocuments - examined, limit - count);
         const hits = page.hits.hits.slice(0, Math.max(0, remaining));
@@ -218,7 +301,7 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
   function collect(groups, source, concreteIndex, allowQrRequestTemplate) {
     if (!source.RequestId) return;
     const row = groups.get(source.RequestId) || {
-      requestId: source.RequestId, first: Infinity, last: -Infinity, steps: [], indices: new Set(),
+      requestId: source.RequestId, first: Infinity, last: -Infinity, indices: new Set(),
     };
     groups.set(source.RequestId, row);
     if (concreteIndex) row.indices.add(concreteIndex);
@@ -257,11 +340,74 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
     const rows = new Map();
     // A consulta de situação da JD pode ser correlacionada pela URI mesmo sem log de corpo.
     const eventIds = stage === stages[2] ? [1, 2, 3, 4] : [3, 4];
-    await read(index, [
+    const filters = [
       { term: { 'RequestPath.keyword': path } },
       { terms: { 'EventId.Id': eventIds } },
-    ], ['@timestamp', 'RequestId', 'EventId', 'messageTemplate', 'Body'],
-    (source, concreteIndex) => collect(rows, source, concreteIndex, stage === qrStage), Math.ceil(maxDocuments / 8));
+    ];
+    const fields = ['@timestamp', 'RequestId', 'EventId', 'messageTemplate', 'Body'];
+    const consume = (source, concreteIndex) => collect(rows, source, concreteIndex, stage === qrStage);
+    const limit = Math.ceil(maxDocuments / 8);
+    const from = Date.parse(start), to = Date.parse(end);
+    const bucketEnd = time => (Math.floor(time / stageIntervalMs) + 1) * stageIntervalMs;
+    const keyFor = time => path + '/' + time;
+    let hasOverlap = false;
+    if (stageCache && to - from <= 4 * 60 * 60_000) {
+      for (let time = bucketEnd(from) - stageIntervalMs; time < to; time += stageIntervalMs) {
+        if (stageCache.get(keyFor(time))) hasOverlap = true;
+      }
+    }
+    if (!hasOverlap) {
+      const buckets = new Map();
+      const cacheable = stageCache && to - from <= 4 * 60 * 60_000;
+      await read(index, filters, fields, (source, concreteIndex) => {
+        consume(source, concreteIndex);
+        if (!cacheable) return;
+        const time = bucketEnd(Date.parse(source['@timestamp'])) - stageIntervalMs;
+        if (!buckets.has(time)) buckets.set(time, []);
+        buckets.get(time).push([source, concreteIndex]);
+      }, limit);
+      if (cacheable && !issues.size) {
+        for (let time = bucketEnd(from - 1); time + stageIntervalMs <= Math.min(to, Date.now() - 300_000); time += stageIntervalMs) {
+          stageCache.set(keyFor(time), buckets.get(time) ?? []);
+        }
+      }
+      return rows;
+    }
+
+    let remaining = limit;
+    for (let time = from; time < to;) {
+      const boundary = bucketEnd(time);
+      const until = Math.min(to, boundary);
+      const cached = stageCache.get(keyFor(boundary - stageIntervalMs));
+      if (remaining <= 0 || examined >= maxDocuments) {
+        issues.add('limite-de-processamento');
+        break;
+      }
+      if (cached) {
+        reads++;
+        for (const [source, concreteIndex] of cached) {
+          const observed = Date.parse(source['@timestamp']);
+          if (observed < time || observed >= until) continue;
+          if (remaining <= 0 || examined >= maxDocuments) {
+            issues.add('limite-de-processamento');
+            break;
+          }
+          consume(source, concreteIndex);
+          examined++;
+          remaining--;
+        }
+      } else {
+        const hits = [];
+        remaining -= await read(index, filters, fields, (source, concreteIndex) => {
+          consume(source, concreteIndex);
+          hits.push([source, concreteIndex]);
+        }, remaining, {range:{'@timestamp':{gte:new Date(time).toISOString(), lt:new Date(until).toISOString()}}});
+        if (time === boundary - stageIntervalMs && until === boundary && until <= Date.now() - 300_000 && !issues.size) {
+          stageCache.set(keyFor(time), hits);
+        }
+      }
+      time = until;
+    }
     return rows;
   }
 
@@ -372,47 +518,103 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
   const metadataBatches = [...requestBatches(indexes)];
   let metadataCompleted = 0;
   setActivity('Consultando os logs das etapas por Request ID');
-  await readBatches(metadataBatches.values(), ({index, rows, ids}) =>
-    read(index, [{ terms: { 'RequestId.keyword': ids } }],
-        ['@timestamp', 'RequestId', 'EventId', 'StatusCode', 'HttpMethod', 'Method', 'messageTemplate',
-          'ElapsedMilliseconds', 'Duration', 'level', 'ExceptionDetail.Type', 'TraceId', 'traceparent'],
-        (source, concreteIndex) => {
-          const row = rows.get(source.RequestId);
-          if (concreteIndex) row.indices.add(concreteIndex);
-          const time = Date.parse(source['@timestamp']);
-          row.first = Math.min(row.first, time);
-          if (source.EventId?.Id === 1 || source.EventId?.Id === 3) row.requestAt = Math.min(row.requestAt ?? Infinity, time);
-          row.last = Math.max(row.last, time);
-          if (source.EventId?.Id === 4) row.responseAt = Math.max(row.responseAt ?? -Infinity, time);
-          const template = source.messageTemplate ?? '';
-          const inboundResponse = template === '{HttpResponseLog:l}' || template.startsWith('Request finished {Protocol}');
-          if (inboundResponse && Number.isInteger(source.StatusCode) && time >= (row.httpAt ?? -Infinity)) {
-            row.httpStatus = source.StatusCode;
-            row.httpAt = time;
-          }
-          if (template.startsWith('HTTP Client') && Number.isInteger(source.StatusCode) && source.StatusCode >= 400) {
-            row.outboundErrors = (row.outboundErrors ?? 0) + 1;
-          }
-          if ((inboundResponse || template === '{HttpRequestLog:l}' || template === '{HttpLog:l}') &&
-              /^[A-Z]{3,10}$/.test(source.Method ?? '')) row.method = source.Method;
-          const duration = template === 'Duration: {Duration}ms' ? source.Duration :
-            template.startsWith('Request finished {Protocol}') ? source.ElapsedMilliseconds : undefined;
-          if (Number.isFinite(duration) && duration >= 0) row.loggedDurationMs = duration;
-          const trace = source.TraceId || /^\w{2}-([a-f\d]{32})-/i.exec(source.traceparent ?? '')?.[1];
-          if (!row.traceId && /^[a-f\d]{32}$/i.test(trace ?? '')) row.traceId = trace;
-          if (source.level === 'Warning' || source.level === 'Error' || source.level === 'Fatal') {
-            const diagnostic = row.diagnostic ??= {warnings:0, errors:0};
-            if (source.level === 'Warning') diagnostic.warnings++;
-            else diagnostic.errors++;
-            const exception = source.ExceptionDetail?.Type;
-            if (exception && /^[\w.+]{1,120}$/.test(exception)) diagnostic.exception = exception;
-          }
-          const safeName = source.EventId?.Name;
-          const description = /^[A-Za-z][A-Za-z0-9]{0,60}$/.test(safeName ?? '') ? safeName :
-            source.HttpMethod ? 'Chamada HTTP interna' : 'Registro interno';
-          row.steps.push({ time, event: description,
-            ...(Number.isInteger(source.StatusCode) && { httpStatus: source.StatusCode }) });
-        }).then(() => onProgress(completed + ++metadataCompleted / metadataBatches.length, activity)));
+  const timestamp = {'field':'@timestamp'};
+  const evidence = {bool:{minimum_should_match:1,should:[
+    {terms:{'level.keyword':['Warning','Error','Fatal']}},
+    {terms:{'messageTemplate.keyword':['{HttpResponseLog:l}','{HttpRequestLog:l}','{HttpLog:l}','Duration: {Duration}ms']}},
+    {prefix:{'messageTemplate.keyword':'Request finished {Protocol}'}},
+    {bool:{filter:[
+      {prefix:{'messageTemplate.keyword':'HTTP Client'}},
+      {range:{StatusCode:{gte:400}}},
+    ]}},
+    {exists:{field:'TraceId'}},
+    {exists:{field:'traceparent'}},
+  ]}};
+  await readBatches(metadataBatches.values(), async ({index, rows, ids}) => {
+    const idsFilter = {terms:{'RequestId.keyword':ids}};
+    const summary = {
+      search: {
+        // As agregações veem a jornada inteira. Só os documentos de evidência são transferidos.
+        post_filter:evidence,
+        aggs:{requests:{terms:{field:'RequestId.keyword',size:ids.length},aggs:{
+          first:{min:timestamp},
+          last:{max:timestamp},
+          inbound:{filter:{terms:{'EventId.Id':[1,3]}},aggs:{first:{min:timestamp}}},
+          response:{filter:{term:{'EventId.Id':4}},aggs:{last:{max:timestamp}}},
+          indexes:{terms:{field:'_index',size:100}},
+          evidence:{filter:evidence},
+        }}},
+      },
+      accept(data) {
+        const buckets = data.aggregations?.requests;
+        if (data.timed_out || data._shards?.failed || buckets?.sum_other_doc_count !== 0 ||
+            buckets.buckets.some(bucket => bucket.indexes.sum_other_doc_count)) return false;
+        const docs = buckets.buckets.reduce((count,bucket) => count + bucket.doc_count,0);
+        if (examined + docs > maxDocuments) return false;
+        for (const bucket of buckets.buckets) {
+          const row = rows.get(bucket.key);
+          row.first = bucket.first.value;
+          row.last = bucket.last.value;
+          row.requestAt = bucket.inbound.first.value ?? undefined;
+          row.responseAt = bucket.response.last.value ?? undefined;
+          for (const item of bucket.indexes.buckets) row.indices.add(item.key);
+        }
+        examined += buckets.buckets.reduce((total,bucket) => total + bucket.doc_count - bucket.evidence.doc_count,0);
+        this.accepted = true;
+        return true;
+      },
+    };
+    const fields = ['@timestamp', 'RequestId', 'EventId', 'StatusCode', 'Method', 'messageTemplate',
+      'ElapsedMilliseconds', 'Duration', 'level', 'ExceptionDetail.Type', 'TraceId', 'traceparent'];
+    const consume = (source, concreteIndex) => {
+      const row = rows.get(source.RequestId);
+      if (concreteIndex) row.indices.add(concreteIndex);
+      const time = Date.parse(source['@timestamp']);
+      row.first = Math.min(row.first, time);
+      if (source.EventId?.Id === 1 || source.EventId?.Id === 3) row.requestAt = Math.min(row.requestAt ?? Infinity, time);
+      row.last = Math.max(row.last, time);
+      if (source.EventId?.Id === 4) row.responseAt = Math.max(row.responseAt ?? -Infinity, time);
+      const template = source.messageTemplate ?? '';
+      const inboundResponse = template === '{HttpResponseLog:l}' || template.startsWith('Request finished {Protocol}');
+      if (inboundResponse && Number.isInteger(source.StatusCode) && time >= (row.httpAt ?? -Infinity)) {
+        row.httpStatus = source.StatusCode;
+        row.httpAt = time;
+      }
+      if (template.startsWith('HTTP Client') && Number.isInteger(source.StatusCode) && source.StatusCode >= 400) {
+        row.outboundErrors = (row.outboundErrors ?? 0) + 1;
+      }
+      if ((inboundResponse || template === '{HttpRequestLog:l}' || template === '{HttpLog:l}') &&
+          /^[A-Z]{3,10}$/.test(source.Method ?? '')) row.method = source.Method;
+      const duration = template === 'Duration: {Duration}ms' ? source.Duration :
+        template.startsWith('Request finished {Protocol}') ? source.ElapsedMilliseconds : undefined;
+      if (Number.isFinite(duration) && duration >= 0) row.loggedDurationMs = duration;
+      const trace = source.TraceId || /^\w{2}-([a-f\d]{32})-/i.exec(source.traceparent ?? '')?.[1];
+      if (!row.traceId && /^[a-f\d]{32}$/i.test(trace ?? '')) row.traceId = trace;
+      if (source.level === 'Warning' || source.level === 'Error' || source.level === 'Fatal') {
+        const diagnostic = row.diagnostic ??= {warnings:0, errors:0};
+        if (source.level === 'Warning') diagnostic.warnings++;
+        else diagnostic.errors++;
+        const exception = source.ExceptionDetail?.Type;
+        if (exception && /^[\w.+]{1,120}$/.test(exception)) diagnostic.exception = exception;
+      }
+    };
+    let count = null;
+    if (examined < maxDocuments) {
+      try {
+        count = await scroll(index,[idsFilter],fields,consume,maxDocuments,range,summary);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        // Só repita a leitura se a consulta compacta ainda não tiver alterado os registros.
+        if (summary.accepted) {
+          issues.add('fonte-parcial');
+          count = 0;
+        }
+      }
+    }
+    if (count === null) await read(index,[idsFilter],fields,consume);
+    else reads++;
+    onProgress(completed + ++metadataCompleted / metadataBatches.length, activity);
+  });
   finishStep();
 
   // Procure cabeçalhos imediatamente anteriores somente para definir a inclusão da ordem.
@@ -486,10 +688,6 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
         responseRecorded: row.response !== undefined || row.responseAt !== undefined || row.httpStatus !== undefined,
         traceId: row.traceId, diagnostic: row.diagnostic,
         correlation: { kind: 'Confirmada', evidence: 'Vínculo por ' + (row.link || labels[stage]) },
-        steps: row.steps.sort((a, b) => a.time - b.time).map(step => ({
-          offsetMs: step.time - row.first, event: step.event,
-          ...(step.httpStatus !== undefined && { httpStatus: step.httpStatus }),
-        })),
       };
     })).sort((a, b) => a.startMs - b.startMs);
     records.push({

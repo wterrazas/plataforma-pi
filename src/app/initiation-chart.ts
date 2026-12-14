@@ -94,6 +94,7 @@ interface Selection { bucket: InitiationBucket; type: InitiationType; segment: I
       background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%); }
     .column { flex: 1; min-width: 0; position: relative; }
     .stack { height: 100%; display: flex; flex-direction: column-reverse; padding-inline: min(7px, 14%); }
+    .stack:empty::after { content: ''; block-size: 2px; background: var(--line); }
     .stack a { display: block; width: 100%; }
     .stack a:last-child { border-radius: 4px 4px 0 0; }
     .stack a:is(:hover,:focus-visible) { outline: 2px solid var(--text); outline-offset: -1px; z-index: 1; }
@@ -126,8 +127,10 @@ export class InitiationChart {
   private readonly dateFormat = computed(() => {
     const sample = this.summary();
     const duration = sample ? Date.parse(sample.end) - Date.parse(sample.start) : 0;
+    const first = this.buckets()[0];
+    const showSeconds = first && Date.parse(first.end) - Date.parse(first.start) < 60_000;
     return new Intl.DateTimeFormat('pt-BR', {timeZone: this.period.zone,
-      ...(duration <= 86_400_000 ? {hour: '2-digit', minute: '2-digit'} :
+      ...(duration <= 86_400_000 ? {hour: '2-digit', minute: '2-digit', ...(showSeconds && {second: '2-digit' as const})} :
         duration <= 259_200_000 ? {day: '2-digit', hour: '2-digit', minute: '2-digit'} : {day: '2-digit', month: '2-digit'}),
     });
   });

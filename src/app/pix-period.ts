@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, Injectable, InjectionToken, computed, effect, inject, signal } from '@angular/core';
+import { Component, Injectable, InjectionToken, computed, effect, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import type { KibanaDiscoverConfig } from './kibana-discover';
 import type { ObservedTransaction } from './pix-snapshot';
@@ -82,6 +82,7 @@ export interface PixDetail { row: ObservedTransaction; discover?: KibanaDiscover
 export const PIX_TIME_ZONE = new InjectionToken<string>('Pix time zone', {providedIn:'root',factory:()=> 'America/Belem'});
 
 const presets = [
+  ['15m','Últimos 15 minutos'],
   ['hora','Última hora'], ['hoje','Hoje'], ['24h','Últimas 24 horas'],
   ['7d','Últimos 7 dias'], ['30d','Últimos 30 dias'], ['personalizado','Período personalizado'],
 ];
@@ -112,7 +113,7 @@ function makePeriod(mode: string, zone: string, start = '', end = ''): Period | 
   const finish = mode === 'personalizado' ? localInstant(end,zone) : now;
   const midnight = localInput(now,zone).slice(0,10)+'T00:00:00';
   const begin = mode === 'personalizado' ? localInstant(start,zone) :
-    mode === 'hoje' ? localInstant(midnight,zone) : now - ({'24h':24,'7d':168,'30d':720}[mode] ?? 1)*hour;
+    mode === 'hoje' ? localInstant(midnight,zone) : now - ({'15m':0.25,'24h':24,'7d':168,'30d':720}[mode] ?? 1)*hour;
   return Number.isFinite(begin) && Number.isFinite(finish) && begin < finish
     ? {de:iso(begin),ate:iso(finish),periodo:mode} : null;
 }
@@ -127,12 +128,13 @@ export class PixPeriod {
   private readonly route = inject(ActivatedRoute);
   private readonly document = inject(DOCUMENT);
   private readonly query = signal(this.router.routerState.snapshot.root.queryParamMap);
-  private readonly initial = makePeriod('hora',this.zone)!;
+  private readonly lastPaymentPeriod = signal<Period | null>(null);
+  readonly paymentPeriod = this.lastPaymentPeriod.asReadonly();
   readonly period = computed<Period>(() => {
     const query = this.query();
     const de = query.get('de'), ate = query.get('ate');
     if (de !== null || ate !== null) return {de:de ?? '',ate:ate ?? '',periodo:query.get('periodo') ?? 'personalizado'};
-    return this.initial;
+    return this.paymentPeriod() ?? makePeriod('15m',this.zone)!;
   }, {equal:(a,b)=>a.de===b.de && a.ate===b.ate && a.periodo===b.periodo});
 
   constructor() {
@@ -140,11 +142,14 @@ export class PixPeriod {
     this.router.events.subscribe(event => {
       if (!(event instanceof NavigationEnd)) return;
       const query = this.router.routerState.snapshot.root.queryParamMap;
+      if (!this.router.url.startsWith('/recebimentos/') && query.has('de') && query.has('ate')) {
+        this.lastPaymentPeriod.set(this.period());
+      }
       if (!query.has('de') && !query.has('ate') && ['/', '/transacoes', '/inteligencia'].some(path =>
         this.router.url.split('?')[0] === path || (path === '/transacoes' && this.router.url.startsWith('/transacoes/')))) {
         queueMicrotask(() => {
           if (this.router.url === event.urlAfterRedirects) {
-            void this.router.navigate([], {queryParams:this.period(),queryParamsHandling:'merge',replaceUrl:true});
+            void this.router.navigate([], {queryParams:this.paymentPeriod() ?? this.period(),queryParamsHandling:'merge',replaceUrl:true});
           }
         });
       }
@@ -198,7 +203,8 @@ export class PixPeriod {
       };
       const checkProgress = async () => {
         try {
-          const {percent,activity} = await this.fetch<{percent:number; activity:string}>('progresso',parameters,abort.signal,period);
+          const progressPath = path.slice(0,path.lastIndexOf('/')+1) + 'progresso';
+          const {percent,activity} = await this.fetch<{percent:number; activity:string}>(progressPath,parameters,abort.signal,period);
           if (!done && Number.isInteger(percent) && percent >= 0 && percent < 100) {
             result.update(state => state.status === 'loading' && percent >= (state.percent ?? 0)
               ? {status:'loading',percent,activity} : state);
@@ -244,15 +250,16 @@ export class PixPeriod {
         </div>
       }
       <button class="btn" type="submit">Aplicar</button>
-      <small class="muted">Fuso {{ period.zone }}</small>
+      @if (showTimeZone()) { <small class="muted">Fuso {{ period.zone }}</small> }
     </form>
     @if (invalid()) { <p role="alert">O início deve anteceder o fim. Confira as datas e horas informadas.</p> }
   `,
 })
 export class PeriodPicker {
+  readonly showTimeZone = input(true);
   protected readonly period = inject(PixPeriod);
   protected readonly presets = presets;
-  protected readonly mode = signal('hora');
+  protected readonly mode = signal(this.period.period().periodo);
   protected readonly start = signal('');
   protected readonly end = signal('');
   protected readonly invalid = signal(false);

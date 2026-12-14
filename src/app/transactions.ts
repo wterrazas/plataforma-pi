@@ -26,6 +26,7 @@ export interface Transaction {
 
 export interface TraceEvent {
   requestId: string;
+  documentId?: string;
   service: string;
   result: string;
   startedAt?: string;

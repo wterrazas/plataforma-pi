@@ -3,6 +3,7 @@ import { Routes } from '@angular/router';
 import { Analytics, Entities } from './analysis';
 import { Administration, Cases, FraudRules, Reports, ServiceHealth } from './operational-views';
 import { TransactionDetail, TransactionSearch } from './views';
+import { receivingRoutes } from './receiving-page';
 
 export const routes: Routes = [
   { path: '', component: Overview, title: 'Visão geral | Plataforma Pix' },
@@ -16,5 +17,6 @@ export const routes: Routes = [
   { path: 'investigacoes', component: Cases, title: 'Alertas e investigações | Plataforma Pix' },
   { path: 'relatorios', component: Reports, title: 'Relatórios | Plataforma Pix' },
   { path: 'administracao', component: Administration, title: 'Administração e auditoria | Plataforma Pix' },
+  ...receivingRoutes,
   { path: '**', redirectTo: '' },
 ];

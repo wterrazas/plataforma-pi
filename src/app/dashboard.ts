@@ -3,7 +3,8 @@ import { DiagnosticChart } from './diagnostic-chart';
 import { Component, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { PixLoading } from './loading';
 import { RouterLink } from '@angular/router';
-import { ComparisonMetrics, InstitutionRankingRow, PixDashboard, PixPeriod, PeriodPicker } from './pix-period';
+import { ComparisonMetrics, InstitutionRankingRow, PixDashboard, PixPeriod } from './pix-period';
+import { DashboardHero } from './dashboard-hero';
 import { DemoAccess, profileLanding } from './access';
 import { formatBRL } from './transactions';
 
@@ -14,7 +15,7 @@ const axisNumber = new Intl.NumberFormat('pt-BR', {notation:'compact',maximumFra
 const changes = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 1, signDisplay:'exceptZero'});
 
 @Component({
-  imports: [RouterLink, PeriodPicker, InitiationChart, DiagnosticChart, PixLoading],
+  imports: [RouterLink, DashboardHero, InitiationChart, DiagnosticChart, PixLoading],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
 })
@@ -23,6 +24,7 @@ export class Overview {
   private readonly access = inject(DemoAccess);
   protected readonly landing = computed(() => profileLanding[this.access.profile()]);
   protected readonly result = this.period.watch<PixDashboard>('resumo', () => ({comparar:1}));
+  private readonly current = this.period.watch<PixDashboard>('resumo', () => ({painel:1}));
   protected readonly currency = formatBRL;
   protected readonly percent = new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
   protected readonly tabs: readonly {key: Metric; label: string}[] = [
@@ -38,7 +40,9 @@ export class Overview {
   private readonly institutionCanvas = viewChild<ElementRef<HTMLCanvasElement>>('institutionTrend');
   protected readonly summary = computed(() => {
     const state = this.result();
-    return state.status === 'ready' ? state.data : null;
+    if (state.status === 'ready') return state.data;
+    const current = this.current();
+    return current.status === 'ready' ? current.data : null;
   });
 
   private readonly margins = { left: 8, right: 58, top: 12, bottom: 30 };

@@ -1,16 +1,17 @@
 ﻿import { createServer } from 'node:http';
-import { queryPix, queryPixSteps, readHttpClientLogs } from './pix-elastic.mjs';
+import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs, readPaymentSteps } from './pix-elastic.mjs';
+import { createReceivingHandler } from './pix-receiving-api.mjs';
 import { analyze, institutionRanking, listPage, outcome, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
 
 const env = process.env;
 const maxDocuments = Number(env.PIX_MAX_LOG_DOCUMENTS ?? 750_000);
 if (!Number.isSafeInteger(maxDocuments) || maxDocuments < 1) throw Error('PIX_MAX_LOG_DOCUMENTS deve ser um inteiro positivo.');
-const timeZone = env.PIX_TIME_ZONE || 'America/Sao_Paulo';
-new Intl.DateTimeFormat('pt-BR', { timeZone });
+const timeZone = 'America/Belem';
 const coverage = periodFrom(new URLSearchParams({de:env.PIX_COVERAGE_FROM ?? '',ate:env.PIX_COVERAGE_TO ?? ''}));
 const discover = env.PIX_KIBANA_DISCOVER_URL && env.PIX_KIBANA_INDEX_PATTERN_ID
   ? {url:env.PIX_KIBANA_DISCOVER_URL,indexPatternId:env.PIX_KIBANA_INDEX_PATTERN_ID} : undefined;
 const cache = new Map();
+const stageCache = createStageLogCache();
 const ttl = 5 * 60_000;
 let active = 0;
 const periodKey = period => period.start + '/' + period.end;
@@ -33,7 +34,7 @@ function load(period, response) {
     active++;
     job.promise = queryPix({
       ...period, timeZone, base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH,
-      signal:controller.signal,maxDocuments,
+      signal:controller.signal,maxDocuments,stageCache,
       onProgress: (completed, activity) => {
         job.completed = completed;
         job.activity = activity;
@@ -69,10 +70,12 @@ function send(res, code, data) {
   res.end(JSON.stringify(data));
 }
 
+const handleReceiving = createReceivingHandler({env,maxDocuments,discover,send});
 createServer(async (req,res) => {
   const url = new URL(req.url,'http://localhost');
   if (req.method !== 'GET') return send(res,405,{error:'Método indisponível.'});
   const path = url.pathname;
+  if (path.startsWith('/api/pix/recebimentos/')) return handleReceiving(url,res);
   if(path === '/api/pix/config') return send(res,200,{timeZone});
   if(!['/api/pix/resumo','/api/pix/progresso','/api/pix/analise','/api/pix/transacoes','/api/pix/detalhe','/api/pix/corpos'].includes(path)) return send(res,404,{error:'Rota indisponível.'});
   const period = periodFrom(url.searchParams);
@@ -111,7 +114,11 @@ createServer(async (req,res) => {
       return send(res,200,{...current.value.summary, previous:earlier?.summary ?? null, institutions, diagnostics});
     }
     const result = await load(period,res);
-    if(path.endsWith('/resumo')) return send(res,200,result.summary);
+    if(path.endsWith('/resumo')) {
+      if (url.searchParams.get('painel') !== '1') return send(res,200,result.summary);
+      const diagnostics = result.diagnostics ??= transactionDiagnostics(result.records);
+      return send(res,200,{...result.summary,previous:null,institutions:[],diagnostics});
+    }
     if(path.endsWith('/analise')) return send(res,200,{...result.summary,...(result.analysis ??= analyze(result.records))});
     if(path.endsWith('/transacoes')) {
       const {issues} = result;
@@ -119,7 +126,18 @@ createServer(async (req,res) => {
     }
     const row = result.records.find(row => row.id === url.searchParams.get('id'));
     if(!row) return send(res,404,{error:'Operação não encontrada no período.'});
-    if(path.endsWith('/detalhe')) return send(res,200,{row:{...row,status:outcome(row)},discover,issues:result.issues});
+    if(path.endsWith('/detalhe')) {
+      const controller = new AbortController();
+      res.once('close', () => controller.abort());
+      const events = row.events.map(event => ({...event,steps:[]}));
+      let issues = result.issues;
+      try {
+        await readPaymentSteps({...period,events,base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH,signal:controller.signal});
+      } catch {
+        issues = [...new Set([...issues,'fonte-parcial'])];
+      }
+      return send(res,200,{row:{...row,events,status:outcome(row)},discover,issues});
+    }
     const event = row.events.find(event => event.requestId === url.searchParams.get('requestId') && event.service === url.searchParams.get('service'));
     if (!event) return send(res,404,{error:'Requisição não encontrada na operação.'});
     const controller = new AbortController();

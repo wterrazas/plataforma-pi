@@ -218,6 +218,8 @@ function formatBody(body: string): BodyView {
 export class RequestExchange {
   readonly event = input.required<TraceEvent>();
   readonly operationId = input.required<string>();
+  readonly endpoint = input('corpos');
+  readonly eventId = input<string>();
   readonly synthetic = input(false);
   private readonly period = inject(PixPeriod);
   private readonly abort = new AbortController();
@@ -236,8 +238,8 @@ export class RequestExchange {
     this.state.set('loading');
     try {
       const event = this.event();
-      const exchange: Exchange = !this.synthetic() ? await this.period.fetch<Exchange>('corpos',{
-        id:this.operationId(),requestId:event.requestId,service:event.service,
+      const exchange: Exchange = !this.synthetic() ? await this.period.fetch<Exchange>(this.endpoint(),{
+        id:this.operationId(),requestId:event.requestId,service:event.service,...(this.eventId()?{eventId:this.eventId()!}:{}),
       },this.abort.signal) : {
         request: JSON.stringify({ requestId: event.requestId, simulated: true }),
         response: JSON.stringify({ result: event.result, elapsedMs: event.durationMs, simulated: true }),

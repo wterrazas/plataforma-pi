@@ -15,6 +15,18 @@ export function periodFrom(params) {
 }
 
 export const outcome = row => statuses.includes(row.status) ? row.status : 'Não mapeado';
+export function barWindows(start, end, preferredStep) {
+  const duration = end - start;
+  const preferredCount = Math.ceil(duration / preferredStep);
+  const count = Math.min(duration, Math.max(6, preferredCount));
+  const boundary = index => start + (count > preferredCount
+    ? Math.floor(index * duration / count)
+    : Math.min(duration, index * preferredStep));
+  return Array.from({length:count}, (_, index) => ({
+    start:iso(boundary(index)), end:iso(boundary(index + 1)),
+  }));
+}
+
 export function previousPeriod({start, end}) {
   return {start: iso(2 * Date.parse(start) - Date.parse(end)), end: start};
 }
@@ -41,12 +53,12 @@ export function summarize(records, period, issues, coverage) {
   const step = granularity * unit;
   const initiationStep = duration <= 2 * hours ? 5 * minutes :
     duration <= 3 * days ? Math.ceil(duration / hours / 24) * hours : Math.ceil(duration / days / 30) * days;
-  const initiationSeries = Array.from({length: Math.ceil(duration / initiationStep)}, (_, index) => ({
-    start: iso(start + index * initiationStep),
-    end: iso(Math.min(end, start + (index + 1) * initiationStep)),
+  const initiationSeries = barWindows(start,end,initiationStep).map(window => ({
+    ...window,
     total: 0,
     segments: {},
   }));
+  const initiationEnds = initiationSeries.map(bucket => Date.parse(bucket.end));
   const trusted = !issues.length && coverage;
   const series = Array.from({ length: Math.ceil(duration / step) }, (_, index) => {
     const from = start + index * step;
@@ -76,7 +88,8 @@ export function summarize(records, period, issues, coverage) {
     }
     complete += Number(row.complete);
     const settled = status === 'Liquidada';
-    const initiationBucket = initiationSeries[Math.floor((timestamp - start) / initiationStep)];
+    const initiationBucket = timestamp >= start
+      ? initiationSeries[initiationEnds.findIndex(boundary => timestamp < boundary)] : undefined;
     if (initiationBucket) {
       const type = initiationType(row);
       const segment = initiationBucket.segments[type] ??= {count: 0, settled: 0, settledCents: 0};

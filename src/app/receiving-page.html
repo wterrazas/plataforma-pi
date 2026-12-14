@@ -1,0 +1,272 @@
+@if (screen() === 'dashboard') {
+  <pix-dashboard-hero [title]="title()">
+    <a class="btn" [routerLink]="root()+'/transacoes'" [queryParams]="withPeriod()">Consultar recebimentos</a>
+  </pix-dashboard-hero>
+  @if (result();as state) {
+    @if (state.status==='loading') { <pix-loading [activity]="state.activity || 'Consultando recebimentos'" [percent]="state.percent??null" /> }
+    @else if (state.status==='error') { <p class="alert info" role="alert">{{ state.message }}</p> }
+    @else {
+      @let sample=state.data;
+      @if (sample.issues.length) { <p class="alert info" role="status">{{ issue(sample.issues) }} Os totais refletem os registros disponíveis.</p> }
+      <section class="grid receiving-stats" aria-label="Indicadores de recebimento">
+        <article class="card stat stat-primary"><span>Valor registrado</span><div class="value">{{ money.format(sample.creditValue) }}</div></article>
+        <article class="card stat"><span>{{ principal()?'Validações observadas':'Itens recebidos' }}</span><div class="value">{{ digits.format(sample.items) }}</div></article>
+        @if (!principal()) { <article class="card stat"><span>Lotes recebidos</span><div class="value">{{ digits.format(sample.batches) }}</div></article> }
+        <article class="card stat"><span>Créditos registrados</span><div class="value">{{ digits.format(sample.creditCount) }}</div></article>
+        @if (principal()) {
+          <article class="card stat"><span>Devoluções recebidas</span><div class="value">{{ digits.format(refundsReceived()) }}</div></article>
+        }
+      </section>
+      <div class="grid chart-grid">
+        <section class="card">
+          <div class="head chart-heading">
+            <h2>{{ principal()?'Evolução das entradas Pix':'Evolução do processamento assíncrono' }}</h2>
+            <p class="chart-description">{{ principal()?'Compare validações e créditos no horário de cada evento para localizar picos e diferenças no fluxo.':'Compare entrada, notificação à JD e crédito no horário de cada evento para identificar onde o fluxo perdeu ritmo.' }}</p>
+          </div>
+          <div class="pad">
+            <pix-receiving-trend label="Quantidade de operações por intervalo" [windows]="sample.series" [series]="evolution()" />
+          </div>
+        </section>
+        <section class="card">
+          <div class="head chart-heading">
+            <h2>{{ principal()?'Créditos e devoluções recebidas':'Itens por situação e faixa de espera' }}</h2>
+            <p class="chart-description">{{ principal()?'Identifique se os picos de quantidade e valor registrado vieram de créditos Pix ou de devoluções.':'Veja há quanto tempo os itens sem crédito registrado entraram e qual foi a última situação observada.' }}</p>
+          </div>
+          <div class="pad">
+            <div class="stack-legend">
+              <span><i class="one"></i>{{ principal()?'Crédito Pix':'Sem notificação aceita' }}</span>
+              <span><i class="two"></i>{{ principal()?'Devolução recebida':'Notificado sem crédito' }}</span>
+              @if (!principal()) { <span><i class="three"></i>Validação negativa</span> }
+            </div>
+            @if (hasStackData()) {
+              <div class="stacks">
+              @for (bucket of stacked();track $index;let bucketIndex=$index) {
+                <div class="stack-column">
+                  <div class="stack">
+                    @for (segment of bucket.segments;track segment.label) {
+                      @if (segment.count) {
+                        @let share=segment.count / (bucket.segments[0].count + bucket.segments[1].count + (bucket.segments[2]?.count ?? 0));
+                        <a [class]="segment.tone" [style.height.%]="100*segment.count/stackMax()"
+                          [routerLink]="root()+'/transacoes'" [queryParams]="withPeriod(segment.filters)"
+                          [attr.aria-label]="bucket.label+' · '+segment.label+' · '+segment.count+' itens · '+percent.format(share)">
+                          <span class="stack-tooltip" aria-hidden="true"><strong>{{ segment.label }}</strong>
+                            {{ bucket.label }} · {{ digits.format(segment.count) }} itens · {{ percent.format(share) }}
+                            @if (segment.value!==null) { <span>{{ money.format(segment.value) }}</span> }
+                          </span>
+                        </a>
+                      }
+                    }
+                  </div>
+                  @if (!principal() || bucketIndex % (stacked().length>12?4:stacked().length>6?2:1) === 0) { <small>{{ bucket.label }}</small> }
+                </div>
+              }
+              </div>
+            } @else { <p role="status">Nenhuma operação para este gráfico no recorte.</p> }
+          </div>
+        </section>
+        @if (principal()) {
+          <section class="card">
+            <div class="head chart-heading"><h2>Valor registrado por instituição de origem</h2>
+              <p class="chart-description">Compare a concentração do valor registrado por ISPB e encontre os horários de maior movimento.</p>
+            </div>
+            <div class="pad">
+              <div class="field"><label for="receiving-institution-type">Tipo de entrada</label>
+                <select id="receiving-institution-type" #institutionFilter (change)="institutionType.set(institutionFilter.value)">
+                  <option value="all">Todos</option><option value="credito">Crédito Pix</option><option value="devolucao">Devolução recebida</option>
+                </select>
+              </div>
+              @if (institution();as institution) {
+                <div class="institution-heading"><span>{{ institution.name }}</span><strong>{{ money.format(institution.value) }}</strong>
+                  <span class="pix-tooltip-change">{{ institutionChange(institution) }}</span>
+                </div>
+                <ul class="ranking">
+                  @for (item of ranking();track item.key) {
+                    <li><button type="button" [attr.aria-pressed]="item.key===institution.key" (click)="institutionId.set(item.key)">
+                      <span>{{ item.name }}</span><strong>{{ money.format(item.value) }}</strong><small>{{ percent.format(item.share) }}</small>
+                    </button></li>
+                  }
+                </ul>
+                <pix-receiving-trend label="Valor registrado por intervalo" format="currency" [windows]="sample.series" [series]="institutionSeries()" />
+              } @else { <p role="status">Nenhum crédito registrado com ISPB e valor no recorte.</p> }
+            </div>
+          </section>
+        } @else {
+          <section class="card">
+            <div class="head chart-heading"><h2>Tempo de processamento do Canal Secundário</h2>
+              <p class="chart-description">Compare o P95 e a taxa de registro com o período anterior para localizar onde a espera aumentou.</p>
+            </div>
+            <div class="receiving-tabs" role="tablist" aria-label="Indicador de desempenho">
+              @for (item of metrics;track item.key;let i=$index) {
+                <button type="button" role="tab" [id]="'receiving-metric-'+i" aria-controls="receiving-metrics"
+                  [attr.aria-selected]="metric()===item.key" [tabIndex]="metric()===item.key?0:-1"
+                  (click)="metric.set(item.key)" (keydown)="tabKey($event,i,metrics.length,metricKey)">
+                  {{ item.label }} <strong>{{ metricValue(item.key,sample.metrics[item.key]) }}</strong>
+                  <small>{{ metricChange(item.key,sample) }}</small>
+                </button>
+              }
+            </div>
+            <div id="receiving-metrics" class="pad" role="tabpanel">
+              <pix-receiving-trend label="Comparação do processamento por intervalo" [format]="metric()==='rate'?'rate':'time'" [windows]="sample.series" [series]="comparison()" />
+            </div>
+          </section>
+        }
+        <section class="card">
+          <div class="head chart-heading"><h2>{{ principal()?'Diagnóstico do Canal Principal':'Diagnóstico do Canal Secundário por lote' }}</h2>
+            <p class="chart-description">{{ principal()?'Localize onde se concentram os resultados por tipo, etapa, instituição e evidência técnica.':'Identifique se os resultados se concentram em lotes de determinado tamanho, em uma etapa ou em um motivo de validação.' }}</p>
+          </div>
+          <div class="receiving-tabs" role="tablist" aria-label="Resultado do recebimento">
+            @for (tab of sample.diagnostics;track tab.status;let i=$index) {
+              <button type="button" role="tab" [id]="'receiving-diagnosis-'+i" aria-controls="receiving-diagnosis"
+                [attr.aria-selected]="diagnostic()===i" [tabIndex]="diagnostic()===i?0:-1"
+                (click)="diagnostic.set(i)" (keydown)="tabKey($event,i,sample.diagnostics.length,diagnosticKey)">
+                {{ tab.status || (principal()?'Todas':'Todos os itens') }} <strong>({{ digits.format(tab.total) }})</strong>
+              </button>
+            }
+          </div>
+          <div id="receiving-diagnosis" role="tabpanel" [attr.aria-labelledby]="'receiving-diagnosis-'+diagnostic()">
+            @if (activeDiagnostic();as tab) {
+              @if (tab.total) {
+                <div class="receiving-diagnostics">
+                  @for (dimension of diagnosticDimensions();track dimension[0]) {
+                    <section>
+                      <h3>{{ dimension[1] }}</h3>
+                      @if (dimension[0]==='evidence') { <small>Um item pode ter mais de uma evidência.</small> }
+                      <ul>
+                        @for (bar of tab.blocks[dimension[0]];track bar.key) {
+                          <li><a [routerLink]="root()+'/transacoes'" [queryParams]="withPeriod({status:tab.status,dimensao:dimension[0],categoria:bar.key})"
+                            [attr.aria-label]="bar.label+' · '+bar.count+' itens · '+percent.format(bar.count/tab.total)">
+                            <span>{{ bar.label }}</span><span class="progress" aria-hidden="true"><span [style.width.%]="100*bar.count/tab.total"></span></span>
+                            <strong>{{ digits.format(bar.count) }} <small>{{ percent.format(bar.count/tab.total) }}</small></strong>
+                            <span class="stack-tooltip" aria-hidden="true"><strong>{{ bar.label }}</strong>
+                              {{ digits.format(bar.count) }} operações · {{ percent.format(bar.count/tab.total) }}
+                            </span>
+                          </a></li>
+                        } @empty { <li>Nenhuma ocorrência.</li> }
+                      </ul>
+                    </section>
+                  }
+                </div>
+              } @else { <p class="pad" role="status">Nenhuma operação com esse resultado.</p> }
+            }
+          </div>
+        </section>
+      </div>
+    }
+  }
+} @else if (screen()==='list') {
+  <section class="card pad">
+    <a [routerLink]="root()" [queryParams]="withPeriod()">Voltar ao dashboard</a>
+    <h1>Transações · {{ title() }}</h1>
+    <pix-period-picker />
+    <div class="actions">
+      <div class="field"><label for="receiving-search">EndToEnd, Request ID ou lote</label>
+        <input id="receiving-search" type="search" #receivingSearch (input)="search.set(receivingSearch.value)">
+      </div>
+      <div class="field"><label for="receiving-status">Resultado</label><select id="receiving-status" #receivingFilter [value]="filter()" (change)="filter.set(receivingFilter.value)">
+        <option value="">Todos</option>
+        @for (status of statuses;track status) { <option [value]="status">{{ status }}</option> }
+      </select></div>
+      @if (principal()) {
+        <div class="field"><label for="receiving-type">Tipo</label><select id="receiving-type" #typeFilter [value]="type()" (change)="type.set(typeFilter.value)">
+          <option value="">Todos</option><option value="credito">Crédito Pix</option><option value="devolucao">Devolução recebida</option>
+        </select></div>
+      }
+      @if (faixaDe() || espera() || dimensao() || status() || tipo()) {
+        <a class="btn secondary" [routerLink]="root()+'/transacoes'" [queryParams]="withPeriod()">Limpar contexto</a>
+      }
+    </div>
+    @if (list();as state) {
+      @if (state.status==='loading') { <pix-loading [activity]="state.activity || 'Consultando recebimentos'" [percent]="state.percent??null" /> }
+      @else if (state.status==='error') { <p role="alert">{{ state.message }}</p> }
+      @else {
+        @if (state.data.issues.length) { <p class="alert info" role="status">{{ issue(state.data.issues) }}</p> }
+        <p role="status">{{ digits.format(state.data.total) }} operações encontradas</p>
+        <ng-template #receivingRow [pixGridRows]="state.data.rows" let-row>
+          <th scope="row"><a class="end-to-end" [routerLink]="[root()+'/transacoes',row.id]" queryParamsHandling="preserve">{{ row.endToEnd??row.id }}</a></th>
+          <td>{{ row.payer?.nome || 'Indisponível' }}</td><td>{{ row.recipient?.nome || 'Indisponível' }}</td>
+          <td>{{ period.format(row.startedAt) }}</td><td>{{ row.amount===null?'Indisponível':money.format(row.amount) }}</td>
+          <td>{{ row.type==='devolucao'?'Devolução':'Crédito Pix' }}</td><td><span [class]="badge[row.status]">{{ row.status }}</span></td>
+        </ng-template>
+        <pix-data-grid class="transaction-grid" label="Recebimentos encontrados" [rows]="state.data.rows" [rowTemplate]="receivingRow"
+          [columns]="[{label:'EndToEnd',key:'id'},{label:'Pagador'},{label:'Recebedor'},{label:'Data/hora',key:'startedAt'},
+            {label:'Valor',key:'amount'},{label:'Tipo',key:'type'},{label:'Resultado',key:'status'}]"
+          [pageSizes]="[]" [remoteSort]="sort()" (sortChange)="sort.set($event)" />
+        <div class="actions">
+          <label>Registros por página <select #receivingSize [value]="size()" (change)="size.set(+receivingSize.value)">
+            @for (option of [25,50,100];track option) { <option [value]="option">{{ option }}</option> }
+          </select></label>
+          <button type="button" class="btn secondary" [disabled]="state.data.page===0" (click)="page.set(state.data.page-1)">Anterior</button>
+          <span>{{ state.data.total ? state.data.page*state.data.size+1 : 0 }}–{{ state.data.page*state.data.size+state.data.rows.length }} de {{ state.data.total }}</span>
+          <button type="button" class="btn secondary" [disabled]="(state.data.page+1)*state.data.size>=state.data.total" (click)="page.set(state.data.page+1)">Próxima</button>
+        </div>
+      }
+    }
+  </section>
+} @else {
+  <section class="card pad receiving-detail">
+    <a [routerLink]="root()+'/transacoes'" queryParamsHandling="preserve">Voltar aos recebimentos</a>
+    @if (detail();as state) {
+      @if (state.status==='loading') { <pix-loading [activity]="state.activity || 'Consultando a jornada'" [percent]="state.percent??null" /> }
+      @else if (state.status==='error') { <p role="alert">{{ state.message }}</p> }
+      @else {
+        @let row=state.data.row;
+        @if (state.data.issues.length) { <p class="alert info" role="status">{{ issue(state.data.issues) }}</p> }
+        <p class="muted">{{ row.original?'EndToEnd da devolução':'EndToEnd' }}</p>
+        <h1>{{ row.endToEnd??row.id }}</h1>
+        <section class="receiving-summary">
+          <div class="head"><h2>Resumo da transação</h2></div>
+          <div class="details-grid">
+            <section>
+              <h3>Dados gerais</h3>
+              <dl>
+                <div><dt>Resultado financeiro</dt><dd><span [class]="badge[row.status]">{{ row.status }}</span></dd></div>
+                <div><dt>Início observado</dt><dd>{{ period.format(row.startedAt) }}</dd></div>
+                @if(row.finishedAt;as finished) { <div><dt>Último registro</dt><dd>{{ period.format(finished) }}</dd></div> }
+                @if(row.batchSize) { <div><dt>Itens no lote</dt><dd>{{ row.batchSize }}</dd></div> }
+                @for(field of identifiers(row);track field[0]) { <div class="identifier"><dt>{{ field[0] }}</dt><dd><code class="badge gray">{{ field[1] }}</code></dd></div> }
+              </dl>
+            </section>
+            @for (person of [{label:'Dados do Pagador',value:row.payer},{label:'Dados do Recebedor',value:row.recipient}];track person.label) {
+              <section><h3>{{ person.label }}</h3><dl>
+                @for(field of partyFields(person.value);track field[0]) { <div><dt>{{ field[0] }}</dt><dd>{{ field[1] }}</dd></div> }
+                @empty { <div><dt>Dados indisponíveis nos registros vinculados.</dt></div> }
+              </dl></section>
+            }
+          </div>
+          <dl class="detail-total"><dt>Valor da transação</dt><dd>{{ row.amount===null?'Indisponível':money.format(row.amount) }}</dd></dl>
+        </section>
+        <h2>Jornada técnica</h2>
+        @if (missing(row);as missing) { <p><strong>Sem registro na janela consultada</strong> · Etapas {{ missing }}</p> }
+        <ol class="receiving-timeline" aria-label="Linha do tempo">
+          @for (event of row.events;track event.eventId) {
+            <li>
+              <div class="trace-labels"><span class="badge blue">Etapa {{ event.stage }}</span><span class="muted">Tentativa {{ event.attempt }}</span></div>
+              <div class="trace-heading"><h3>{{ stageName(event) }}</h3><span>
+                @if (event.startedAt;as start) { <time [attr.datetime]="start">{{ period.format(start) }}</time> · }
+                <strong>{{ digits.format(event.loggedDurationMs??event.durationMs) }} ms</strong>
+              </span></div>
+              <div class="trace-labels">
+                @if(event.method) { <span [class]="methodBadge(event.method)">{{ event.method }}</span> }
+                @if(event.httpStatus!=null) { <span class="badge badge-outline" [class.gray]="event.httpStatus<400" [class.danger]="event.httpStatus>=400">HTTP {{ event.httpStatus }}</span> }
+                <span class="badge gray badge-outline">{{ event.result }}</span>
+                @if(event.diagnostic?.warnings) { <span class="badge warn">Avisos: {{ event.diagnostic?.warnings }}</span> }
+                @if(event.diagnostic?.errors) { <span class="badge danger">Erros: {{ event.diagnostic?.errors }}</span> }
+              </div>
+              @if (discover(state.data.discover,event);as url) {
+                <a class="btn discover-action" [href]="url" target="_blank" rel="noopener noreferrer">Abrir no Elasticsearch</a>
+              }
+              <app-request-exchange [event]="event" [operationId]="row.id" [eventId]="event.eventId" [endpoint]="path()+'/corpos'">
+                <dl class="trace-facts">
+                  <div><dt>Endpoint</dt><dd><code>{{ event.url||event.service }}</code></dd></div>
+                  <div><dt>{{ event.documentId?'Documento Elasticsearch':'Request ID' }}</dt><dd><code>{{ event.documentId||event.requestId }}</code></dd></div>
+                  @if(event.traceId) { <div><dt>Trace ID</dt><dd><code>{{ event.traceId }}</code></dd></div> }
+                  @if(event.correlation;as correlation) { <div><dt>Correlação</dt><dd><span class="badge">{{ correlation.kind }}</span> {{ correlation.evidence }}</dd></div> }
+                </dl>
+              </app-request-exchange>
+            </li>
+          }
+        </ol>
+      }
+    }
+  </section>
+}

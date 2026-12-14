@@ -1,31 +1,26 @@
-﻿<section class="card hero">
-  <p class="eyebrow">Monitoramento de operações Pix</p>
-  <h1>Bem-Vindo à Plataforma Pix</h1>
-  <pix-period-picker />
-  <div class="hero-actions">
+﻿<pix-dashboard-hero title="Pagamentos">
     <a class="btn" routerLink="/transacoes" [queryParams]="period.period()">Consultar transações</a>
     <a class="btn secondary" routerLink="/inteligencia" [queryParams]="period.period()">Inteligência transacional</a>
     @if (landing().path !== '/transacoes' && landing().path !== '/inteligencia') {
       <a class="btn secondary" [routerLink]="landing().path" [queryParams]="period.period()">{{ landing().label }}</a>
     }
-  </div>
-</section>
+</pix-dashboard-hero>
 
 @if (result(); as state) {
   @if (state.status === 'loading') {
     <pix-loading [activity]="state.activity || 'Preparando consulta'" [percent]="state.percent ?? null" />
   }
   @else if (state.status === 'error') { <p class="alert info" role="alert">{{ state.message }}</p> }
-  @else if (summary(); as sample) {
+  @if (summary(); as sample) {
     <section class="grid stats" aria-label="Indicadores do período">
       <article class="card stat stat-primary">
-        <span>Transações encontradas</span><div class="value">{{ sample.total }}</div>
-        <a routerLink="/transacoes" [queryParams]="period.period()">Ver transações</a>
-      </article>
-      <article class="card stat">
         <span>Valor liquidado</span><div class="value">{{ currency.format(sample.settledValue) }}</div>
         <a routerLink="/transacoes" [queryParams]="{...period.period(),status:'Liquidada'}">{{ sample.totals['Liquidada'] }} transações liquidadas</a>
         @if (sample.settledWithoutValue) { <p>{{ sample.settledWithoutValue }} sem valor registrado.</p> }
+      </article>
+      <article class="card stat">
+        <span>Transações encontradas</span><div class="value">{{ sample.total }}</div>
+        <a routerLink="/transacoes" [queryParams]="period.period()">Ver transações</a>
       </article>
       <article class="card stat">
         <span>Taxa de liquidação</span><div class="value">{{ sample.total ? percent.format(sample.totals['Liquidada']/sample.total) : '—' }}</div>
@@ -69,6 +64,7 @@
         </div>
       </section>
       <pix-initiation-chart [summary]="sample" />
+      @if (state.status === 'ready') {
       <section class="card">
         <div class="head chart-heading">
           <h2 id="comparison-title">Visão comparativa das operações Pix</h2>
@@ -212,6 +208,7 @@
           }
         </div>
       </section>
+      }
       <pix-diagnostic-chart [tabs]="sample.diagnostics" />
     </div>
   }

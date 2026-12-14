@@ -120,3 +120,10 @@ body.dark { color-scheme: dark; }
 .badge.badge-outline { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 body.dark .badge.badge-outline.gray { color: var(--text); }
 body.dark .badge.badge-outline.danger { color: #ff9ca1; }
+.card.stat-primary {
+  --indicator-start: var(--primary);
+  background: linear-gradient(125deg, var(--indicator-start) 20%, #384da4);
+  color: #fff;
+}
+body.dark .card.stat-primary { --indicator-start: #2f368e; }
+.stat.stat-primary a { color: inherit; }
