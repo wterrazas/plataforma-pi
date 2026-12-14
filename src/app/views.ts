@@ -1,22 +1,43 @@
 import { PixLoading } from './loading';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ReceivingPage } from './receiving-page';
 import { DataGrid, DataGridRows } from './data-grid';
 import { discoverLink } from './kibana-discover';
 import { RequestExchange } from './request-exchange';
 import { ObservedTransaction, PixParty } from './pix-snapshot';
-import { PixPeriod, PixPage, PixDetail, PeriodPicker, diagnosticEvidence, diagnosticStages, initiationLabels, issueMessage } from './pix-period';
+import { PixPeriod, PixPage, PixDetail, PeriodPicker, QueriedPeriod, diagnosticEvidence, diagnosticStages, initiationLabels, issueMessage } from './pix-period';
 import { DemoOperations } from './operations';
 import { financialBadgeClass, formatBRL, formatDate, httpMethodBadgeClass, SyntheticTransactions, TraceEvent } from './transactions';
 
 @Component({
-  imports: [RouterLink, DataGrid, DataGridRows, PeriodPicker, PixLoading],
+  imports: [RouterLink, DataGrid, DataGridRows, PeriodPicker, QueriedPeriod, ReceivingPage, PixLoading],
   template: `
     <section class="card pad">
       <h1>Transações</h1>
-      <pix-period-picker />
+      <pix-period-picker [initialMode]="transactionType() ? undefined : '15m'"
+        [showTimeZone]="false" [disabled]="!selectedType()" buttonLabel="Buscar"
+        [extra]="{tipoTransacao:selectedType(), busca:busca() ?? ''}" [replaceQuery]="selectedType() !== transactionType()">
+        <div class="field">
+          <label for="transaction-type">Tipo de transação</label>
+          <select id="transaction-type" required #transactionTypeSelect [value]="selectedType()" (change)="selectType(transactionTypeSelect.value)">
+            <option value="">Selecione o tipo</option>
+            <option value="pagamento">Pagamento</option>
+            <option value="principal">Recebimento - Canal Principal</option>
+            <option value="secundario">Recebimento - Canal Secundário</option>
+          </select>
+        </div>
+      </pix-period-picker>
+      <pix-queried-period [active]="!!transactionType()" />
+      @if (receivingChannel(); as channel) {
+        @if (selectedType() === channel) {
+          <pix-receiving-page [channel]="channel" screen="list" [busca]="busca()"
+            [status]="status()" [tipo]="tipo()" [dimensao]="dimensao()" [categoria]="categoria()"
+            [espera]="espera()" [situacao]="situacao()" [evento]="evento()" [faixaDe]="faixaDe()" [faixaAte]="faixaAte()" />
+        }
+      } @else if (transactionType() === 'pagamento' && selectedType() === 'pagamento') {
       @if (status() || fluxo() || entidade() || recebedor() || data() || mes() || busca() || iniciacao() || bucket() || diagnosticFilters().length) {
-        <a routerLink="/transacoes" [queryParams]="period.period()" class="btn secondary">Limpar contexto</a>
+        <a routerLink="/transacoes" [queryParams]="{...period.period(),tipoTransacao:'pagamento'}" class="btn secondary">Limpar contexto</a>
       }
       <div class="actions">
         <div class="field">
@@ -89,11 +110,34 @@ import { financialBadgeClass, formatBRL, formatDate, httpMethodBadgeClass, Synth
           </div>
         }
       }
+      }
     </section>
   `,
 })
 export class TransactionSearch {
   protected readonly period = inject(PixPeriod);
+  readonly tipoTransacao = input<string>();
+  readonly tipo = input<string>();
+  readonly dimensao = input<string>();
+  readonly categoria = input<string>();
+  readonly espera = input<string>();
+  readonly situacao = input<string>();
+  readonly evento = input<string>();
+  protected readonly transactionType = computed(() => this.validType(this.tipoTransacao()));
+  protected readonly selectedType = linkedSignal(() => this.transactionType());
+  protected readonly receivingChannel = computed<'principal' | 'secundario' | null>(() => {
+    const type = this.transactionType();
+    return type === 'principal' || type === 'secundario' ? type : null;
+  });
+
+  private validType(value: string | undefined) {
+    return value === 'pagamento' || value === 'principal' || value === 'secundario' ? value : '';
+  }
+
+  protected selectType(value: string) {
+    this.selectedType.set(this.validType(value));
+  }
+
   readonly busca = input<string>();
   readonly status = input<string>();
   readonly fluxo = input<string>();
@@ -133,13 +177,13 @@ export class TransactionSearch {
   });
   protected readonly pageSize = signal(100);
   protected readonly sort = signal<{key: keyof ObservedTransaction; ascending:boolean}>({key:'startedAt',ascending:true});
-  protected readonly result = this.period.watch<PixPage>('transacoes', () => ({
+  protected readonly result = this.period.watch<PixPage>('transacoes', () => this.transactionType() === 'pagamento' && this.selectedType() === 'pagamento' ? ({
     q:this.query(),status:this.filter(),fluxo:this.journey(),page:this.page(),size:this.pageSize(),
     sort:this.sort().key === 'startedAt' ? 'initiatedAt' : this.sort().key,direction:this.sort().ascending ? 'asc' : 'desc',
     entidade:this.entidade() ?? '',recebedor:this.recebedor() ?? '',data:this.data() ?? '',mes:this.mes() ?? '',
     iniciacao:this.initiation(),faixaDe:this.bucket()?.from ?? '',faixaAte:this.bucket()?.to ?? '',
     ultimaEtapa:this.ultimaEtapa() ?? '',ispbRecebedor:this.ispbRecebedor() ?? '',evidencia:this.evidencia() ?? '',
-  }));
+  }) : null);
   protected readonly statuses = ['Liquidada','Rejeitada','Desconhecida','Não mapeado'];
   protected readonly issue = issueMessage;
   protected readonly currency = formatBRL;
@@ -289,7 +333,7 @@ export class TransactionSearch {
   `],
   template: `
     <section class="card pad detail">
-      <p><a routerLink="/transacoes" queryParamsHandling="preserve">Voltar às transações</a></p>
+      <p><a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento'}" queryParamsHandling="merge">Voltar às transações</a></p>
       @if (detail(); as state) {
         @if (state.status === 'loading' && !record()) { <pix-loading [activity]="state.activity || 'Consultando os dados da transação'" [percent]="state.percent ?? null" /> }
         @else if (state.status === 'error' && !record()) { <p role="alert">{{ state.message }}</p> }

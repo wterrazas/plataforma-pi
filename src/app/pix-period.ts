@@ -142,11 +142,12 @@ export class PixPeriod {
     this.router.events.subscribe(event => {
       if (!(event instanceof NavigationEnd)) return;
       const query = this.router.routerState.snapshot.root.queryParamMap;
-      if (!this.router.url.startsWith('/recebimentos/') && query.has('de') && query.has('ate')) {
+      if (!this.router.url.startsWith('/recebimentos/') &&
+          !['principal','secundario'].includes(query.get('tipoTransacao') ?? '') && query.has('de') && query.has('ate')) {
         this.lastPaymentPeriod.set(this.period());
       }
-      if (!query.has('de') && !query.has('ate') && ['/', '/transacoes', '/inteligencia'].some(path =>
-        this.router.url.split('?')[0] === path || (path === '/transacoes' && this.router.url.startsWith('/transacoes/')))) {
+      if (!query.has('de') && !query.has('ate') && ['/', '/transacoes/', '/inteligencia'].some(path =>
+        this.router.url.split('?')[0] === path || (path === '/transacoes/' && this.router.url.startsWith(path)))) {
         queueMicrotask(() => {
           if (this.router.url === event.urlAfterRedirects) {
             void this.router.navigate([], {queryParams:this.paymentPeriod() ?? this.period(),queryParamsHandling:'merge',replaceUrl:true});
@@ -156,10 +157,10 @@ export class PixPeriod {
     });
   }
 
-  apply(mode: string, start: string, end: string): boolean {
+  apply(mode: string, start: string, end: string, extra = {}, replaceQuery = false): boolean {
     const period = makePeriod(mode,this.zone,start,end);
     if (!period) return false;
-    void this.router.navigate([], {queryParams: {...period,page:null,faixaDe:null,faixaAte:null},queryParamsHandling:'merge'});
+    void this.router.navigate([], {queryParams: {...period,page:null,faixaDe:null,faixaAte:null,...extra},queryParamsHandling:replaceQuery ? 'replace' : 'merge'});
     return true;
   }
 
@@ -185,7 +186,7 @@ export class PixPeriod {
   }
 
   watch<T>(
-    path: string,
+    path: string | (() => string),
     params: () => Record<string,string|number> | null = () => ({}),
   ) {
     const result = signal<Load<T>>({status:'loading'});
@@ -193,6 +194,7 @@ export class PixPeriod {
       const period = this.period();
       const parameters = params();
       if (!parameters) return;
+      const resource = typeof path === 'string' ? path : path();
       const abort = new AbortController();
       result.set({status:'loading'});
       let poll: ReturnType<typeof setTimeout> | undefined;
@@ -203,7 +205,7 @@ export class PixPeriod {
       };
       const checkProgress = async () => {
         try {
-          const progressPath = path.slice(0,path.lastIndexOf('/')+1) + 'progresso';
+          const progressPath = resource.slice(0,resource.lastIndexOf('/')+1) + 'progresso';
           const {percent,activity} = await this.fetch<{percent:number; activity:string}>(progressPath,parameters,abort.signal,period);
           if (!done && Number.isInteger(percent) && percent >= 0 && percent < 100) {
             result.update(state => state.status === 'loading' && percent >= (state.percent ?? 0)
@@ -216,7 +218,7 @@ export class PixPeriod {
       };
       const scheduled = setTimeout(() => {
         poll = setTimeout(checkProgress,250);
-        void this.fetch<T>(path,parameters,abort.signal,period).then(data => {
+        void this.fetch<T>(resource,parameters,abort.signal,period).then(data => {
           stopPolling();
           if (!abort.signal.aborted) result.set({status:'ready',data});
         }, (error: Error) => {
@@ -234,6 +236,7 @@ export class PixPeriod {
   selector:'pix-period-picker',
   template:`
     <form class="actions" (submit)="apply($event)">
+      <ng-content />
       <div class="field"><label for="pix-period">Período</label>
         <select id="pix-period" #preset [value]="mode()" (change)="mode.set(preset.value)">
           @for (option of presets; track option[0]) {
@@ -249,7 +252,7 @@ export class PixPeriod {
           <input id="pix-to" type="datetime-local" step="1" required #to [value]="end()" (input)="end.set(to.value)">
         </div>
       }
-      <button class="btn" type="submit">Aplicar</button>
+      <button class="btn" type="submit" [disabled]="disabled()">{{ buttonLabel() }}</button>
       @if (showTimeZone()) { <small class="muted">Fuso {{ period.zone }}</small> }
     </form>
     @if (invalid()) { <p role="alert">O início deve anteceder o fim. Confira as datas e horas informadas.</p> }
@@ -257,6 +260,11 @@ export class PixPeriod {
 })
 export class PeriodPicker {
   readonly showTimeZone = input(true);
+  readonly disabled = input(false);
+  readonly buttonLabel = input('Aplicar');
+  readonly initialMode = input<string>();
+  readonly extra = input<Record<string,string>>({});
+  readonly replaceQuery = input(false);
   protected readonly period = inject(PixPeriod);
   protected readonly presets = presets;
   protected readonly mode = signal(this.period.period().periodo);
@@ -267,7 +275,7 @@ export class PeriodPicker {
   constructor() {
     effect(() => {
       const period = this.period.period();
-      this.mode.set(period.periodo);
+      this.mode.set(this.initialMode() ?? period.periodo);
       this.start.set(Number.isFinite(Date.parse(period.de)) ? localInput(Date.parse(period.de),this.period.zone) : '');
       this.end.set(Number.isFinite(Date.parse(period.ate)) ? localInput(Date.parse(period.ate),this.period.zone) : '');
       this.invalid.set(false);
@@ -276,8 +284,37 @@ export class PeriodPicker {
 
   protected apply(event: Event): void {
     event.preventDefault();
-    this.invalid.set(!this.period.apply(this.mode(),this.start(),this.end()));
+    if (this.disabled()) return;
+    this.invalid.set(!this.period.apply(this.mode(),this.start(),this.end(),this.extra(),this.replaceQuery()));
   }
+}
+
+@Component({
+  selector:'pix-queried-period',
+  template:`
+    <p class="queried-period">
+      <strong>Período consultado</strong>
+      @if (formatted(); as range) {
+        <span><time [attr.datetime]="range.de">{{ range.start }}</time> até
+          <time [attr.datetime]="range.ate">{{ range.end }}</time></span>
+      } @else {
+        <span>Nenhuma busca realizada.</span>
+      }
+    </p>
+  `,
+  styles:`
+    .queried-period { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin:12px 0; font-size:.875rem; }
+  `,
+})
+export class QueriedPeriod {
+  readonly active = input(true);
+  private readonly period = inject(PixPeriod);
+  protected readonly formatted = computed(() => {
+    if (!this.active()) return null;
+    const {de,ate} = this.period.period();
+    if (!Number.isFinite(Date.parse(de)) || !Number.isFinite(Date.parse(ate))) return null;
+    return {de,ate,start:this.period.format(de),end:this.period.format(ate)};
+  });
 }
 
 export function issueMessage(issues: string[]): string {

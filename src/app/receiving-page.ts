@@ -1,9 +1,9 @@
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, CanActivateFn, Router, RouterLink, Routes } from '@angular/router';
+import { CanActivateFn, Router, RouterLink, Routes } from '@angular/router';
 import { DataGrid, DataGridRows } from './data-grid';
 import { DashboardHero } from './dashboard-hero';
 import { PixLoading } from './loading';
-import { PixPeriod, Period, PeriodPicker, issueMessage } from './pix-period';
+import { PixPeriod, Period, issueMessage } from './pix-period';
 import { RequestExchange } from './request-exchange';
 import { KibanaDiscoverConfig, discoverLink } from './kibana-discover';
 import { formatBRL, httpMethodBadgeClass } from './transactions';
@@ -37,11 +37,13 @@ const metrics: {key:Metric;label:string}[] = [
 ];
 
 @Component({
-  imports:[RouterLink,PeriodPicker,DashboardHero,PixLoading,DataGrid,DataGridRows,RequestExchange,ReceivingTrend],
+  selector:'pix-receiving-page',
+  imports:[RouterLink,DashboardHero,PixLoading,DataGrid,DataGridRows,RequestExchange,ReceivingTrend],
   templateUrl:'./receiving-page.html',
   styleUrl:'./receiving-page.css',
 })
 export class ReceivingPage {
+  readonly busca=input<string>();
   readonly channel=input.required<ReceivingChannel>();
   readonly screen=input.required<'dashboard'|'list'|'detail'>();
   readonly id=input<string>();
@@ -61,19 +63,19 @@ export class ReceivingPage {
     this.sample()?.series.reduce((total,bucket) => total + bucket.refundCount,0) ?? 0);
   protected readonly root=computed(()=>'/recebimentos/'+this.channel());
   protected readonly path=computed(()=>this.root().slice(1));
-  protected readonly result=this.period.watch<ReceivingDashboard>(this.pathFor('resumo'),()=>this.screen()==='dashboard'?{comparar:1}:null);
-  protected readonly search=signal('');
+  protected readonly result=this.period.watch<ReceivingDashboard>(()=>this.path()+'/resumo',()=>this.screen()==='dashboard'?{comparar:1}:null);
+  protected readonly search=linkedSignal(()=>this.busca()??'');
   protected readonly filter=linkedSignal(()=>this.status()??'');
   protected readonly type=linkedSignal(()=>this.tipo()??'');
   protected readonly page=linkedSignal({source:()=>[this.period.period(),this.channel(),this.status(),this.tipo(),this.dimensao(),this.espera(),this.faixaDe(),this.search(),this.filter(),this.type(),this.sort(),this.size()],computation:()=>0});
   protected readonly size=signal(100);
   protected readonly sort=signal<{key:keyof ReceivingRow;ascending:boolean}>({key:'startedAt',ascending:false});
-  protected readonly list=this.period.watch<ReceivingPageData>(this.pathFor('transacoes'),()=>this.screen()==='list'?{
+  protected readonly list=this.period.watch<ReceivingPageData>(()=>this.path()+'/transacoes',()=>this.screen()==='list'?{
     q:this.search(),status:this.filter(),tipo:this.type(),dimensao:this.dimensao()??'',categoria:this.categoria()??'',
     espera:this.espera()??'',situacao:this.situacao()??'',evento:this.evento()??'',faixaDe:this.faixaDe()??'',faixaAte:this.faixaAte()??'',
     page:this.page(),size:this.size(),sort:this.sort().key,direction:this.sort().ascending?'asc':'desc',
   }:null);
-  protected readonly detail=this.period.watch<{row:ReceivingRow;discover?:KibanaDiscoverConfig;issues:string[]}>(this.pathFor('detalhe'),
+  protected readonly detail=this.period.watch<{row:ReceivingRow;discover?:KibanaDiscoverConfig;issues:string[]}>(()=>this.path()+'/detalhe',
     ()=>this.screen()==='detail'&&this.id()?{id:this.id()!}:null);
   protected readonly badge=labels;
   protected readonly statuses=Object.keys(labels);
@@ -140,9 +142,6 @@ export class ReceivingPage {
       try {sessionStorage.setItem(storageKey(channel),JSON.stringify(period));} catch {}
     });
   }
-  private pathFor(resource:string):string {
-    return 'recebimentos/'+inject(ActivatedRoute).snapshot.data['channel']+'/'+resource;
-  }
   protected shortDate(value:string,end:string){
     const duration=Date.parse(this.period.period().ate)-Date.parse(this.period.period().de);
     const showSeconds=Date.parse(end)-Date.parse(value)<60_000;
@@ -208,9 +207,14 @@ export class ReceivingPage {
 
 export const receivingRoutes:Routes=(['principal','secundario'] as const).flatMap(channel=>{
   const prefix='recebimentos/'+channel;
-  const route=(path:string,screen:'dashboard'|'list'|'detail')=>({
+  const route=(path:string,screen:'dashboard'|'detail')=>({
     path,component:ReceivingPage,canActivate:[useSavedPeriod],runGuardsAndResolvers:'paramsOrQueryParamsChange' as const,
     data:{channel,screen},title:titles[channel]+' | Plataforma Pix',
   });
-  return [route(prefix,'dashboard'),route(prefix+'/transacoes','list'),route(prefix+'/transacoes/:id','detail')];
+  return [route(prefix,'dashboard'),{
+    path:prefix+'/transacoes',pathMatch:'full',
+    redirectTo:({queryParams})=>inject(Router).createUrlTree(['/transacoes'],{
+      queryParams:{...queryParams,tipoTransacao:channel},
+    }),
+  },route(prefix+'/transacoes/:id','detail')];
 });

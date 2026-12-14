@@ -32,7 +32,7 @@ interface Selection { bucket: InitiationBucket; type: InitiationType; segment: I
                         @if (bucket.segments[type]; as segment) {
                           <a tabindex="0" [class]="type" [style.height.%]="100 * segment.count / ceiling()"
                             routerLink="/transacoes"
-                            [queryParams]="{...period.period(), faixaDe: bucket.start, faixaAte: bucket.end, iniciacao: type}"
+                            [queryParams]="{tipoTransacao:'pagamento',...period.period(), faixaDe: bucket.start, faixaAte: bucket.end, iniciacao: type}"
                             [attr.aria-label]="description(bucket, type, segment)"
                             (focus)="select($event, bucket, type, segment, true)" (blur)="focused.set(null)"
                             (pointerenter)="select($event, bucket, type, segment, false)" (pointerleave)="hovered.set(null)"></a>

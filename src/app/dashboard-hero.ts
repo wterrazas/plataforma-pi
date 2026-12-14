@@ -1,14 +1,15 @@
 import { Component, input } from '@angular/core';
-import { PeriodPicker } from './pix-period';
+import { PeriodPicker, QueriedPeriod } from './pix-period';
 
 @Component({
   selector: 'pix-dashboard-hero',
-  imports: [PeriodPicker],
+  imports: [PeriodPicker, QueriedPeriod],
   template: `
     <section class="card hero">
       <p class="eyebrow">Plataforma Pix</p>
       <h1>{{ title() }}</h1>
       <pix-period-picker [showTimeZone]="false" />
+      <pix-queried-period />
       <div class="hero-actions"><ng-content /></div>
     </section>
   `,

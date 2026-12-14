@@ -24,7 +24,7 @@ export class App {
       { path: '/recebimentos/secundario', title: 'Recebimentos - Canal Secundário', icon: 'bi-speedometer2', independentPeriod: true },
     ] },
     { title: 'Operações Pix', items: [
-      { path: '/transacoes', title: 'Transações', icon: 'bi-arrow-left-right' },
+      { path: '/transacoes', title: 'Transações', icon: 'bi-arrow-left-right', independentPeriod: true },
       { path: '/inteligencia', title: 'Inteligência transacional', icon: 'bi-graph-up-arrow' },
       { path: '/entidades', title: 'Entidades e relacionamentos', icon: 'bi-diagram-3' },
       { path: '/performance', title: 'Performance e qualidade', icon: 'bi-activity' },
@@ -43,7 +43,7 @@ export class App {
   protected searchTransactions(event: SubmitEvent, search: HTMLInputElement): void {
     event.preventDefault();
     const query = search.value.trim();
-    void this.router.navigate(['/transacoes'], { queryParams: { ...this.pixPeriod.period(), ...(query ? { busca: query } : {}) } });
+    void this.router.navigate(['/transacoes'], { queryParams: query ? { busca: query } : {} });
   }
 
   protected selectProfile(value: string): void {

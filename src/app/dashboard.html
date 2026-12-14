@@ -1,5 +1,5 @@
 ﻿<pix-dashboard-hero title="Pagamentos">
-    <a class="btn" routerLink="/transacoes" [queryParams]="period.period()">Consultar transações</a>
+    <a class="btn" routerLink="/transacoes" [queryParams]="{...period.period(),tipoTransacao:'pagamento'}">Consultar transações</a>
     <a class="btn secondary" routerLink="/inteligencia" [queryParams]="period.period()">Inteligência transacional</a>
     @if (landing().path !== '/transacoes' && landing().path !== '/inteligencia') {
       <a class="btn secondary" [routerLink]="landing().path" [queryParams]="period.period()">{{ landing().label }}</a>
@@ -15,20 +15,20 @@
     <section class="grid stats" aria-label="Indicadores do período">
       <article class="card stat stat-primary">
         <span>Valor liquidado</span><div class="value">{{ currency.format(sample.settledValue) }}</div>
-        <a routerLink="/transacoes" [queryParams]="{...period.period(),status:'Liquidada'}">{{ sample.totals['Liquidada'] }} transações liquidadas</a>
+        <a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),status:'Liquidada'}">{{ sample.totals['Liquidada'] }} transações liquidadas</a>
         @if (sample.settledWithoutValue) { <p>{{ sample.settledWithoutValue }} sem valor registrado.</p> }
       </article>
       <article class="card stat">
         <span>Transações encontradas</span><div class="value">{{ sample.total }}</div>
-        <a routerLink="/transacoes" [queryParams]="period.period()">Ver transações</a>
+        <a routerLink="/transacoes" [queryParams]="{...period.period(),tipoTransacao:'pagamento'}">Ver transações</a>
       </article>
       <article class="card stat">
         <span>Taxa de liquidação</span><div class="value">{{ sample.total ? percent.format(sample.totals['Liquidada']/sample.total) : '—' }}</div>
-        <a routerLink="/transacoes" [queryParams]="{...period.period(),status:'Liquidada'}">Ver transações liquidadas</a>
+        <a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),status:'Liquidada'}">Ver transações liquidadas</a>
       </article>
       <article class="card stat">
         <span>Resultado desconhecido</span><div class="value">{{ sample.totals['Desconhecida'] }}</div>
-        <a routerLink="/transacoes" [queryParams]="{...period.period(),status:'Desconhecida'}">Investigar operações</a>
+        <a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),status:'Desconhecida'}">Investigar operações</a>
       </article>
     </section>
     <div class="grid chart-pair">

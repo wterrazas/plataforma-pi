@@ -116,7 +116,7 @@ export class DiagnosticChart {
   }
 
   protected filters(status: string, dimension: DiagnosticDimension, key: string) {
-    return {...this.period.period(),status:status || null,[dimension]:key};
+    return {...this.period.period(),tipoTransacao:'pagamento',status:status || null,[dimension]:key};
   }
 
   protected moveTab(event: KeyboardEvent, index: number): void {

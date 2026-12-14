@@ -154,13 +154,10 @@
     }
   }
 } @else if (screen()==='list') {
-  <section class="card pad">
-    <a [routerLink]="root()" [queryParams]="withPeriod()">Voltar ao dashboard</a>
-    <h1>Transações · {{ title() }}</h1>
-    <pix-period-picker />
+  <section aria-label="Resultados de recebimentos">
     <div class="actions">
       <div class="field"><label for="receiving-search">EndToEnd, Request ID ou lote</label>
-        <input id="receiving-search" type="search" #receivingSearch (input)="search.set(receivingSearch.value)">
+        <input id="receiving-search" type="search" #receivingSearch [value]="search()" (input)="search.set(receivingSearch.value)">
       </div>
       <div class="field"><label for="receiving-status">Resultado</label><select id="receiving-status" #receivingFilter [value]="filter()" (change)="filter.set(receivingFilter.value)">
         <option value="">Todos</option>

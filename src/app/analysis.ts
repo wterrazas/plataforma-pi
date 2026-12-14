@@ -42,7 +42,7 @@ interface PixAnalysis extends PixSummary {
             @if (state.data.settledWithoutValue) { {{ state.data.settledWithoutValue }} operações sem valor registrado. }
           </p>
           <ng-template #outcomeRow [pixGridRows]="outcomes()" let-row>
-            <th scope="row"><a routerLink="/transacoes" [queryParams]="{...period.period(),status:row.status}">{{ row.status }}</a></th>
+            <th scope="row"><a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),status:row.status}">{{ row.status }}</a></th>
             <td>{{ row.count }}</td>
           </ng-template>
           <pix-data-grid label="Resultado financeiro no período" [rows]="outcomes()" [rowTemplate]="outcomeRow"
@@ -59,7 +59,7 @@ interface PixAnalysis extends PixSummary {
             @case ('pivot') {
               <p>Até 25 pagadores por volume. {{ state.data.payers }} nomes distintos no período.</p>
               <ng-template #pivotRow [pixGridRows]="state.data.pivot" let-row>
-                <th scope="row"><a class="payer-name" routerLink="/transacoes" [queryParams]="{...period.period(),entidade:row.payer}">{{ row.payer }}</a></th>
+                <th scope="row"><a class="payer-name" routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),entidade:row.payer}">{{ row.payer }}</a></th>
                 <td class="pivot-metric">{{ row.total }} ({{ currency.format(row.totalValue) }})</td>
                 <td class="pivot-metric">{{ row.settled }} ({{ currency.format(row.settledValue) }})</td>
                 <td class="pivot-metric">{{ row.unknown }} ({{ currency.format(row.unknownValue) }})</td>
@@ -80,7 +80,7 @@ interface PixAnalysis extends PixSummary {
             @default {
               <h2>Comparativo mensal</h2>
               <ng-template #monthRow [pixGridRows]="state.data.months" let-row>
-                <th scope="row"><a routerLink="/transacoes" [queryParams]="{...period.period(),mes:row.month}">{{ row.month }}</a></th>
+                <th scope="row"><a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),mes:row.month}">{{ row.month }}</a></th>
                 <td>{{ row.total }}</td><td>{{ row.settled }}</td><td>{{ currency.format(row.settledValue) }}</td><td>{{ row.unknown }}</td>
               </ng-template>
               <pix-data-grid label="Comparativo mensal" [rows]="state.data.months" [rowTemplate]="monthRow"
@@ -90,8 +90,8 @@ interface PixAnalysis extends PixSummary {
               <ol>
                 @for (stage of state.data.stages; track $index) { <li>{{ stageNames[$index] }}: {{ stage }}</li> }
               </ol>
-              <p><a routerLink="/transacoes" [queryParams]="period.period()">{{ state.data.total }} operações encontradas</a></p>
-              <p><a routerLink="/transacoes" [queryParams]="{...period.period(),fluxo:'complete'}">{{ state.data.complete }} com cinco etapas confirmadas</a></p>
+              <p><a routerLink="/transacoes" [queryParams]="{...period.period(),tipoTransacao:'pagamento'}">{{ state.data.total }} operações encontradas</a></p>
+              <p><a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),fluxo:'complete'}">{{ state.data.complete }} com cinco etapas confirmadas</a></p>
             }
           }
         }
@@ -130,11 +130,11 @@ export class Analytics {
       <dl class="facts relationships">
         <dt>Pagador</dt><dd>{{ payer() }}</dd>
         @for (relation of relationships(); track relation.recipient) {
-          <dt><a routerLink="/transacoes" [queryParams]="{entidade: payer(), recebedor: relation.recipient}">{{ relation.recipient }}</a></dt>
+          <dt><a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',entidade: payer(), recebedor: relation.recipient}">{{ relation.recipient }}</a></dt>
           <dd><meter min="0" [max]="records().length" [value]="relation.count" [attr.aria-label]="'Operações para ' + relation.recipient"></meter> {{ relation.count }} de {{ records().length }}</dd>
         }
       </dl>
-      <a class="btn" routerLink="/transacoes" [queryParams]="{entidade: payer()}">Consultar operações do pagador</a>
+      <a class="btn" routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',entidade: payer()}">Consultar operações do pagador</a>
     </section>
     <section class="card pad">
       <h2>Rede de relacionamentos</h2>

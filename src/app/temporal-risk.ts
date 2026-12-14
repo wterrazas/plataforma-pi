@@ -24,7 +24,7 @@ import { SyntheticTransactions } from './transactions';
         </div>
       </div>
       <ng-template #riskRow [pixGridRows]="rows()" let-row>
-        <th scope="row"><a routerLink="/transacoes" [queryParams]="{entidade: row.payer, mes: '2026-11', dia: endDay()}">{{ row.payer }}</a></th>
+        <th scope="row"><a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',entidade: row.payer, mes: '2026-11', dia: endDay()}">{{ row.payer }}</a></th>
         <td>{{ row.count }}</td><td>{{ row.baseline }}</td><td>{{ row.score }} / 100</td>
         <td>{{ row.reason }}
           @if (row.count && row.count >= limit()) {
