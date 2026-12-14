@@ -1,5 +1,4 @@
 import { InitiationChart } from './initiation-chart';
-import { DiagnosticChart } from './diagnostic-chart';
 import { Component, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { PixLoading } from './loading';
 import { RouterLink } from '@angular/router';
@@ -15,7 +14,7 @@ const axisNumber = new Intl.NumberFormat('pt-BR', {notation:'compact',maximumFra
 const changes = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 1, signDisplay:'exceptZero'});
 
 @Component({
-  imports: [RouterLink, DashboardHero, InitiationChart, DiagnosticChart, PixLoading],
+  imports: [RouterLink, DashboardHero, InitiationChart, PixLoading],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
 })
