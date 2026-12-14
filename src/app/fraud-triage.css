@@ -15,6 +15,8 @@
 .extra-signal,.fraud-timeline small { display:block; }
 .fraud-timeline { margin-inline-start:8px;padding-inline-start:20px;border-inline-start:1px solid var(--line); }
 .fraud-timeline li { padding:5px; }
+.fraud-dialog { width:min(780px,calc(100% - 24px));max-height:85dvh;overflow:auto; margin:auto;color:var(--text); }
+.fraud-dialog::backdrop { background:#0007; }
 @media (max-width:520px) {
   .fraud-bars button { grid-template-columns:minmax(0,1fr) auto; }
   .fraud-bars progress { grid-column:1/-1;grid-row:2; }

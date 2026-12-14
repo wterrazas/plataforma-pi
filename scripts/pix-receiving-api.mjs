@@ -1,5 +1,6 @@
 import { periodFrom, previousPeriod, queryReceiving, receivingExchange, stagesPerQuery } from './pix-receiving.mjs';
 import { receivingDashboard, receivingIntelligence, receivingList } from './pix-receiving-dashboard.mjs';
+import { fraudRecords } from './pix-fraud-records.mjs';
 
 const periodKey = ({start,end}) => start+'/'+end;
 const ttl = 5*60_000;
@@ -77,7 +78,10 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
         return send(res,200,receivingDashboard(actual.value,earlier.status==='fulfilled'?earlier.value:null,channel));
       }
       const result=await load(channel,period,res);
-      if (path==='analise') return send(res,200,result.intelligence ??= receivingIntelligence(result,channel));
+      if (path==='analise') {
+        if (url.searchParams.get('observacao')==='1') return send(res,200,fraudRecords(result,channel));
+        return send(res,200,result.intelligence ??= receivingIntelligence(result,channel));
+      }
       if (path==='transacoes') return send(res,200,receivingList(result,url.searchParams,channel));
       const id=url.searchParams.get('id');
       const row=result.records.find(item=>item.id===id);

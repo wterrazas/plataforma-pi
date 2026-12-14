@@ -1,28 +1,32 @@
 <section class="card pad">
   <h1>Fraudes e regras</h1>
-  <p><span class="badge primary">Ambiente de simulação</span> <span class="badge gray">Modo observação</span></p>
-  <form class="actions" (submit)="setPeriod($event)">
-    <label class="field" for="fraud-from">Início
-      <input id="fraud-from" type="datetime-local" step="1" required [min]="earliest" [value]="start()" #from (input)="start.set(from.value)">
-    </label>
-    <label class="field" for="fraud-to">Fim
-      <input id="fraud-to" type="datetime-local" step="1" required [value]="end()" #to (input)="end.set(to.value)">
-    </label>
-    <button class="btn" type="submit">Aplicar</button>
-    <button class="btn secondary" type="button" (click)="restorePeriod()">Janela de demonstração</button>
-  </form>
-  @if (periodError()) { <p class="alert info" role="alert">Informe um período válido a partir do início do histórico fictício.</p> }
-  <p><strong>Período consultado</strong>
-    <time [attr.datetime]="iso(period().start)">{{ date(period().start) }}</time> até
-    <time [attr.datetime]="iso(period().end)">{{ date(period().end) }}</time> · Belém
-  </p>
+  <p><span class="badge gray">Modo observação</span> Sinais atípicos com dados do Elasticsearch.</p>
+  <pix-period-picker [initialMode]="kind()?undefined:'15m'" [showTimeZone]="false" [disabled]="!choice()"
+    buttonLabel="Buscar" [extra]="{tipoTransacao:choice()}">
+    <pix-transaction-kind-picker [value]="choice()" (changed)="choice.set($event)" />
+  </pix-period-picker>
+  @if(kindLabel();as label) { <p><strong>Tipo consultado</strong> {{ label }}</p> }
+  <pix-queried-period [active]="!!kind()" />
+  @if(kind()) {
+    @let current=observed(); @let previous=reference();
+    @if(current.status==='error') { <p class="alert info" role="alert">{{ current.message }}</p> }
+    @else if(!ready()) {
+      @if(current.status==='loading') { <pix-loading [activity]="current.activity || 'Consultando operações'" [percent]="current.percent??null" /> }
+      @if(previous.status==='loading') { <pix-loading [activity]="previous.activity || 'Consultando a janela de referência'" [percent]="previous.percent??null" /> }
+    } @else {
+      <p>Referência: hora anterior ao início consultado. Recebimentos consideram créditos observados.</p>
+      @if(previous.status==='error' || (previous.status==='ready' && previous.data.issues.length)) { <p class="alert info" role="status">Referência anterior indisponível ou parcial. Os sinais por contagem absoluta ficam com prioridade baixa.</p> }
+      @if(issues().length) { <p class="alert info" role="status">{{ issue(issues()) }}</p> }
+      @if(excluded()) { <p>{{ excluded() }} operações sem conta identificável ou valor registrado ficaram fora da análise.</p> }
+    }
+  }
 </section>
 
+@if(kind() && ready()) {
 <div class="grid fraud-summary" aria-label="Resumo da triagem">
   <button class="card stat" type="button" (click)="showQueue()"><span>Alertas únicos</span><strong class="value">{{ summary().total }}</strong></button>
   <button class="card stat" type="button" (click)="showQueue({priority:'Alta'})"><span>Prioridade alta</span><strong class="value">{{ summary().high }}</strong></button>
-  <button class="card stat" type="button" (click)="showQueue({status:'Pendente'})"><span>Pendentes</span><strong class="value">{{ summary().pending }}</strong></button>
-  <div class="card stat"><span>Revisados</span><strong class="value">{{ summary().reviewed }}</strong></div>
+  <div class="card stat"><span>Sinais com referência insuficiente</span><strong class="value">{{ summary().observed }}</strong></div>
 </div>
 
 <section class="card">
@@ -47,12 +51,6 @@
               @for(row of contributions();track row.id) { <option [value]="row.id" [selected]="signalFilter()===row.id">{{ row.label }}</option> }
             </select>
           </label>
-          <label class="field" for="fraud-status">Situação da revisão
-            <select id="fraud-status" #r [value]="status()" (change)="status.set(r.value)">
-              <option value="">Todas</option>
-              @for(label of statuses;track label) { <option [selected]="status()===label">{{ label }}</option> }
-            </select>
-          </label>
           <button class="btn secondary" type="button" (click)="resetFilters()">Limpar filtros</button>
         </div>
         @if(hour()!==null) { <p>Hora selecionada: {{ date(hour()!*3600000) }} até {{ date((hour()!+1)*3600000) }}.</p> }
@@ -65,11 +63,11 @@
               @for(item of row.evidence.slice(1);track item.signal) { <small class="extra-signal">{{ ruleNames[item.signal] }}</small> }
             </td>
             <td>{{ row.operations.length }}</td><td>{{ money.format(row.amount) }}</td>
-            <td>{{ date(row.at) }}</td><td><span [class]="reviewBadge(row)">{{ reviewOf(row) }}</span></td>
+            <td>{{ date(row.at) }}</td>
           </ng-template>
           <pix-data-grid label="Fila de alertas" [rows]="queue()" [rowTemplate]="alertRow" [columns]="[
             {label:'Entidade'},{label:'Prioridade'},{label:'Sinais'},{label:'Operações'},{label:'Valor envolvido'},
-            {label:'Última ocorrência'},{label:'Revisão'}]" />
+            {label:'Última ocorrência'}]" />
         } @else { <p class="alert info">Nenhum alerta para os filtros e o período selecionados.</p> }
       }
       @case (1) {
@@ -97,25 +95,10 @@
             </ul>
           </section>
         </div>
-        <section class="card pad">
-          <h2>Referências de atividade legítima</h2>
-          @for(item of comparisons();track item.entity) {
-            <details>
-              <summary>{{ item.entity }} · {{ item.rows.length }} operações · {{ item.flagged?'Com alerta':'Sem alerta' }}</summary>
-              @if (item.rows.length) {
-                <ul>
-                  @for(row of item.rows;track row.id) {
-                    <li><button type="button" class="btn secondary" (click)="transaction.set(row)">{{ row.id }}</button> · {{ date(row.at) }} · {{ money.format(row.amount) }}</li>
-                  }
-                </ul>
-              } @else { <p>Sem operações no período.</p> }
-            </details>
-          }
-        </section>
       }
       @case (2) {
-        <h2>Testar regras no histórico fictício</h2>
-        <p>Rajada e concentração exigem histórico comparável e pelo menos o dobro da mediana. A regra de valor compara com a mediana anterior do pagador.</p>
+        <h2>Testar regras no período consultado</h2>
+        <p>Rajada e concentração comparam a contagem com a mediana dos intervalos ativos da hora anterior. Sem histórico suficiente, o limiar absoluto gera apenas um sinal de observação. A regra de valor usa a mediana anterior da conta pagadora.</p>
         <form (submit)="simulate($event)">
           <div class="grid fraud-charts">
             @for(rule of draft();track rule.id) {
@@ -152,19 +135,18 @@
             </div>
           }
         }
-        <h3>Desfechos das ocorrências revisadas</h3>
-        <ul>@for(outcome of reviewCounts();track outcome.label) { <li>{{ outcome.label }} · {{ outcome.count }}</li> }</ul>
       }
     }
   </div>
 </section>
 
+}
 @if(focused();as alert) {
-  <section class="card pad" aria-labelledby="fraud-detail">
+  <dialog class="card pad fraud-dialog" id="fraud-alert-dialog" aria-labelledby="fraud-detail" (close)="close()">
     <h2 id="fraud-detail" tabindex="-1">{{ alert.entity }}</h2>
     <div class="actions">
-      <span [class]="priorityBadge(alert)">{{ alert.priority }}</span><span [class]="reviewBadge(alert)">{{ reviewOf(alert) }}</span>
-      <button type="button" class="btn secondary" (click)="focused.set(null); transaction.set(null)">Fechar alerta</button>
+      <span [class]="priorityBadge(alert)">{{ alert.priority }}</span>
+      <form method="dialog"><button type="submit" class="btn secondary">Fechar alerta</button></form>
     </div>
     <h3>Por que foi sinalizado</h3>
     <p>Janela avaliada: {{ date(alert.from) }} até {{ date(alert.end) }}. Dois sinais com referência suficiente dão prioridade alta, um dá média e apenas referência insuficiente dá baixa.</p>
@@ -180,35 +162,17 @@
     <ol class="fraud-timeline">
       @for(row of alert.operations;track row.id) {
         <li><time [attr.datetime]="iso(row.at)">{{ date(row.at) }}</time> ·
-          <button type="button" class="btn secondary" (click)="transaction.set(row)">{{ row.id }}</button> · {{ money.format(row.amount) }}
+          <button type="button" class="btn secondary" (click)="transaction.set(row)">{{ row.endToEnd ?? row.id }}</button> · {{ money.format(row.amount) }}
           <small>{{ row.payer }} → {{ row.receiver }}</small></li>
       }
     </ol>
-    <h3>Revisão simulada</h3>
-    <form class="actions" (submit)="recordReview($event,alert)">
-      <label class="field" for="fraud-decision">Situação
-        <select id="fraud-decision" #decisionField [value]="decision()" (change)="chooseDecision(decisionField.value)">
-          @for(label of statuses;track label) { <option [selected]="decision()===label">{{ label }}</option> }
-        </select>
-      </label>
-      <label class="field" for="fraud-reason">Justificativa
-        <input id="fraud-reason" #note required maxlength="300" [value]="reason()" (input)="reason.set(note.value)">
-      </label>
-      <button class="btn" type="submit" [disabled]="!reason().trim()">Registrar revisão</button>
-      <button class="btn secondary" type="button" [disabled]="!!cases()[alert.id]" (click)="openCase(alert)">Abrir investigação simulada</button>
-    </form>
-    @if(cases()[alert.id];as investigation) { <p role="status">{{ investigation.reference }} · {{ investigation.reason }}</p> }
-    <ul>
-      @for(item of reviews()[alert.id]??[];track $index) { <li>{{ date(item.at) }} · {{ item.status }} · {{ item.reason }}</li> }
-      @empty { <li>Sem revisão registrada.</li> }
-    </ul>
-  </section>
-}
-@if(transaction();as row) {
-  <section class="card pad" aria-labelledby="fraud-transaction">
-    <h2 id="fraud-transaction">{{ row.id }}</h2>
-    <dl class="facts"><dt>Data e hora</dt><dd>{{ date(row.at) }}</dd><dt>Pagador</dt><dd>{{ row.payer }}</dd>
-      <dt>Recebedor</dt><dd>{{ row.receiver }}</dd><dt>Valor</dt><dd>{{ money.format(row.amount) }}</dd></dl>
-    <button type="button" class="btn secondary" (click)="transaction.set(null)">Fechar transação</button>
-  </section>
+    @if(transaction();as row) {
+      <section aria-labelledby="fraud-transaction">
+        <h3 id="fraud-transaction">{{ row.endToEnd ?? row.id }}</h3>
+        <dl class="facts"><dt>Data e hora</dt><dd>{{ date(row.at) }}</dd><dt>Pagador</dt><dd>{{ row.payer }}</dd>
+          <dt>Recebedor</dt><dd>{{ row.receiver }}</dd><dt>Valor</dt><dd>{{ money.format(row.amount) }}</dd></dl>
+        <a class="btn secondary" [routerLink]="detailLink(row)" [queryParams]="pixPeriod.period()">Abrir transação</a>
+      </section>
+    }
+  </dialog>
 }

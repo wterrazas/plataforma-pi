@@ -1,6 +1,7 @@
 ﻿import { createServer } from 'node:http';
 import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs, readPaymentSteps } from './pix-elastic.mjs';
 import { createReceivingHandler } from './pix-receiving-api.mjs';
+import { fraudRecords } from './pix-fraud-records.mjs';
 import { analyze, institutionRanking, listPage, outcome, paymentIntelligence, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
 
 const env = process.env;
@@ -120,6 +121,7 @@ createServer(async (req,res) => {
       return send(res,200,{...result.summary,previous:null,institutions:[],diagnostics});
     }
     if(path.endsWith('/analise')) {
+      if (url.searchParams.get('observacao') === '1') return send(res,200,fraudRecords({...result,period},'pagamento'));
       if (url.searchParams.get('inteligencia') === '1') {
         return send(res,200,result.intelligence ??= paymentIntelligence(result.records,result.issues));
       }

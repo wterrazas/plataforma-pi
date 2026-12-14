@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { demoEnd, demoStart, defaultRules, evaluate, historyStart, minute, syntheticPayments } from '../src/app/fraud-simulation.ts';
+import { defaultRules, evaluate, minute } from '../src/app/fraud-simulation.ts';
+import { demoEnd, demoStart, historyStart, syntheticPayments } from './fraud-fixtures.ts';
+import { fraudRecords } from './pix-fraud-records.mjs';
 
 test('demonstração agrupa dois sinais em oito operações com total de R$ 14.800', () => {
   const alerts=evaluate(syntheticPayments,defaultRules,demoStart,demoEnd);
@@ -25,4 +27,21 @@ test('limiares, períodos e referências distinguem concentração legítima e h
   assert.equal(evaluate(syntheticPayments,updated,demoStart,demoEnd).length,alerts.length-1);
   assert.equal(evaluate(syntheticPayments,defaultRules,demoEnd,demoEnd+minute).length,0);
   assert.ok(demoStart-historyStart>=30*24*60*minute);
+});
+
+test('observação real usa contas distintas mesmo com nomes iguais e omite os identificadores bancários', () => {
+  const period={start:new Date(demoStart).toISOString(),end:new Date(demoEnd).toISOString()};
+  const party=(numeroConta)=>({nome:'Nome repetido',ispb:'00123456',numeroAgencia:'001',numeroConta,documentoFiscal:'ficticio'});
+  const records=Array.from({length:8},(_,i)=>({
+    id:'ficticio-'+i,amount:10,creditedAt:new Date(demoStart+i*minute).toISOString(),
+    payer:party(String(i+1)),recipient:party('20'),
+  }));
+  const result=fraudRecords({period,records,issues:[]},'principal');
+  assert.equal(new Set(result.rows.map(row=>row.payerKey)).size,8);
+  assert.equal(new Set(result.rows.map(row=>row.receiverKey)).size,1);
+  assert.ok(result.rows.every(row=>!('numeroConta' in row)&&!('documentoFiscal' in row)));
+  const alerts=evaluate(result.rows,defaultRules,demoStart,demoEnd,true);
+  assert.equal(alerts.length,1);
+  assert.equal(alerts[0].priority,'Baixa');
+  assert.equal(alerts[0].evidence[0].signal,'concentration');
 });

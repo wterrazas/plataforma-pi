@@ -194,10 +194,11 @@ export class PixPeriod {
   watch<T>(
     path: string | (() => string),
     params: () => Record<string,string|number> | null = () => ({}),
+    periodSource: () => Period = this.period,
   ) {
     const result = signal<Load<T>>({status:'loading'});
     effect(cleanup => {
-      const period = this.period();
+      const period = periodSource();
       const parameters = params();
       if (!parameters) return;
       const resource = typeof path === 'string' ? path : path();
