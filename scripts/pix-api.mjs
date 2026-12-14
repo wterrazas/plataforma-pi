@@ -1,7 +1,7 @@
 ﻿import { createServer } from 'node:http';
 import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs, readPaymentSteps } from './pix-elastic.mjs';
 import { createReceivingHandler } from './pix-receiving-api.mjs';
-import { analyze, institutionRanking, listPage, outcome, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
+import { analyze, institutionRanking, listPage, outcome, paymentIntelligence, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
 
 const env = process.env;
 const maxDocuments = Number(env.PIX_MAX_LOG_DOCUMENTS ?? 750_000);
@@ -119,7 +119,12 @@ createServer(async (req,res) => {
       const diagnostics = result.diagnostics ??= transactionDiagnostics(result.records);
       return send(res,200,{...result.summary,previous:null,institutions:[],diagnostics});
     }
-    if(path.endsWith('/analise')) return send(res,200,{...result.summary,...(result.analysis ??= analyze(result.records))});
+    if(path.endsWith('/analise')) {
+      if (url.searchParams.get('inteligencia') === '1') {
+        return send(res,200,result.intelligence ??= paymentIntelligence(result.records,result.issues));
+      }
+      return send(res,200,{...result.summary,...(result.analysis ??= analyze(result.records))});
+    }
     if(path.endsWith('/transacoes')) {
       const {issues} = result;
       return send(res,200,{...listPage(result.records,url.searchParams),issues});

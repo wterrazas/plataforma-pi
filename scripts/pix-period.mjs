@@ -15,6 +15,7 @@ export function periodFrom(params) {
 }
 
 export const outcome = row => statuses.includes(row.status) ? row.status : 'Não mapeado';
+const unknownOutcome = row => ['Desconhecida','Não mapeado'].includes(outcome(row));
 export function barWindows(start, end, preferredStep) {
   const duration = end - start;
   const preferredCount = Math.ceil(duration / preferredStep);
@@ -304,7 +305,8 @@ export function listPage(records, params) {
     (!receiver || recipientIspb(row) === receiver) &&
     (!evidence || (Object.hasOwn(evidenceChecks,evidence) && row.events.some(evidenceChecks[evidence]))) &&
     (!hasBucket || (Date.parse(row.initiatedAt) >= from && Date.parse(row.initiatedAt) < to)) &&
-    (!status || (status === 'Débito confirmado' ? confirmedDebit(outcome(row)) : outcome(row) === status)) &&
+    (!status || (status === 'sem-resultado' ? unknownOutcome(row) :
+      status === 'Débito confirmado' ? confirmedDebit(outcome(row)) : outcome(row) === status)) &&
     (!params.get('entidade') || row.payer === params.get('entidade')) &&
     (!params.get('recebedor') || row.recipient === params.get('recebedor')) &&
     (!params.get('data') || row.date === params.get('data')) &&
@@ -327,11 +329,11 @@ export function listPage(records, params) {
       ({id,date,startedAt:initiatedAt,payer,recipient,status:outcome({status}),amount,complete,events:[]}))};
 }
 
-export function analyze(records) {
+export function analyze(records, pivotLimit = 25) {
   const payers = new Map();
   for (const row of records) {
     const payer = payers.get(row.payer) ?? {payer:row.payer,total:0,debit:0,settled:0,rejected:0,unknown:0,
-      totalCents:0,settledCents:0,unknownCents:0,months:new Set()};
+      totalCents:0,settledCents:0,unknownCents:0,missing:0,months:new Set()};
     if (!payers.has(row.payer)) payers.set(row.payer,payer);
     const status = outcome(row);
     payer.total++;
@@ -341,6 +343,7 @@ export function analyze(records) {
     const unknown = status === 'Desconhecida' || status === 'Não mapeado';
     payer.unknown += Number(unknown);
     const cents = Math.round((row.amount ?? 0) * 100);
+    if (!Number.isFinite(row.amount)) payer.missing++;
     payer.totalCents += cents;
     if (status === 'Liquidada') payer.settledCents += cents;
     if (unknown) payer.unknownCents += cents;
@@ -355,9 +358,43 @@ export function analyze(records) {
     row.returning += Number(payer.months.size > 1);
   }
   const pivot = [...payers.values()].sort((a,b)=>b.total-a.total || collator.compare(a.payer,b.payer))
-    .slice(0,25).map(({months,totalCents,settledCents,unknownCents,...row})=>({
+    .slice(0,pivotLimit).map(({months,totalCents,settledCents,unknownCents,missing,...row})=>({
       ...row,share:row.total/records.length,
       totalValue:totalCents/100,settledValue:settledCents/100,unknownValue:unknownCents/100,
+      ...(pivotLimit===Infinity?{missing}:{}),
     }));
   return {pivot,payers:payers.size,cohorts:[...cohorts.values()].sort((a,b)=>a.month.localeCompare(b.month))};
+}
+
+export function paymentIntelligence(records, issues) {
+  const groups = new Map();
+  const totals = [
+    {label:'Pagamentos iniciados',count:0,cents:0,known:0,filters:{}},
+    {label:'Valor liquidado',count:0,cents:0,known:0,filters:{status:'Liquidada'}},
+    {label:'Valor sem resultado conhecido',count:0,cents:0,known:0,filters:{status:'sem-resultado'}},
+    {label:'Rejeitadas',count:0,cents:0,known:0,filters:{status:'Rejeitada'}},
+  ];
+  const add = (group,row) => {
+    group.count++;
+    if (Number.isFinite(row.amount)) {
+      group.known++;
+      group.cents += Math.round(row.amount * 100);
+    }
+  };
+  for (const row of records) {
+    add(totals[0],row);
+    if (outcome(row)==='Liquidada') add(totals[1],row);
+    if (outcome(row)==='Rejeitada') add(totals[3],row);
+    if (!unknownOutcome(row)) continue;
+    add(totals[2],row);
+    const iniciacao = initiationType(row), ultimaEtapa = lastRecordedStage(row);
+    const key = ultimaEtapa + ':' + iniciacao;
+    if (!groups.has(key)) groups.set(key,{label:ultimaEtapa,detail:iniciacao,count:0,cents:0,known:0,
+      filters:{status:'sem-resultado',iniciacao,ultimaEtapa}});
+    add(groups.get(key),row);
+  }
+  const metric = ({cents,known,count,...group})=>({...group,count,missing:count-known,value:known ? cents/100 : null});
+  return {total:records.length,issues,summary:totals.map(metric),primary:[...groups.values()].map(group=>({
+    ...metric(group),share:group.count/totals[2].count,
+  })),secondary:[],pivot:analyze(records,Infinity).pivot};
 }

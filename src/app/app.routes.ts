@@ -1,6 +1,7 @@
 import { Overview } from './dashboard';
 import { Routes } from '@angular/router';
-import { Analytics, Entities } from './analysis';
+import { Entities } from './analysis';
+import { Intelligence } from './intelligence';
 import { Administration, Cases, FraudRules, Reports, ServiceHealth } from './operational-views';
 import { TransactionDetail, TransactionSearch } from './views';
 import { receivingRoutes } from './receiving-page';
@@ -9,7 +10,7 @@ export const routes: Routes = [
   { path: '', component: Overview, title: 'Visão geral | Plataforma Pix' },
   { path: 'transacoes', component: TransactionSearch, title: 'Transações | Plataforma Pix' },
   { path: 'transacoes/:id', component: TransactionDetail, title: 'Ficha da transação | Plataforma Pix' },
-  { path: 'inteligencia', component: Analytics, title: 'Inteligência transacional | Plataforma Pix' },
+  { path: 'inteligencia', component: Intelligence, title: 'Inteligência transacional | Plataforma Pix' },
   { path: 'entidades', component: Entities, title: 'Entidades e relacionamentos | Plataforma Pix' },
   { path: 'fraudes', component: FraudRules, title: 'Fraudes e regras | Plataforma Pix' },
   { path: 'seguranca', component: ServiceHealth, data: { area: 'seguranca' }, title: 'Segurança de APIs | Plataforma Pix' },

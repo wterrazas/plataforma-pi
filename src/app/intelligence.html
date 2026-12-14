@@ -1,0 +1,98 @@
+<section class="card pad">
+  <h1>Inteligência transacional</h1>
+  <pix-period-picker [initialMode]="kind()?undefined:'15m'" [showTimeZone]="false"
+    [disabled]="!choice()" buttonLabel="Buscar" [extra]="{tipoTransacao:choice()}">
+    <pix-transaction-kind-picker [value]="choice()" (changed)="choice.set($event)" />
+  </pix-period-picker>
+  @if (kindLabel(); as consulted) { <p><strong>Tipo consultado</strong> {{ consulted }}</p> }
+  <pix-queried-period [active]="!!kind()" />
+  @if (kind()) {
+    @if (result(); as state) {
+      @if (state.status==='loading') {
+        <pix-loading [activity]="state.activity || 'Consultando operações no Elasticsearch'" [percent]="state.percent??null" />
+      } @else if (state.status==='error') {
+        <p class="alert info" role="alert">{{ state.message }}</p>
+      } @else if (report(); as data) {
+        @if (state.data.issues.length) { <p class="alert info" role="status">{{ issue(state.data.issues) }}</p> }
+        @if (kind()==='principal') {
+          <div class="field">
+            <label for="analysis-entry">Tipo de entrada</label>
+            <select id="analysis-entry" #entry [value]="reportType()" (change)="reportType.set(entry.value)">
+              <option value="">Todas</option><option value="credito">Crédito Pix</option><option value="devolucao">Devolução recebida</option>
+            </select>
+          </div>
+        }
+        @if (!data.total) {
+          <p class="alert info" role="status">Nenhuma operação encontrada para a seleção.</p>
+        } @else {
+          <div class="grid analysis-summary" aria-label="Resumo do período">
+            @for (metric of data.summary; track metric.label) {
+              <a class="card stat" routerLink="/transacoes" [queryParams]="link(metric.filters)">
+                <span>{{ metric.label }}</span>
+                @if (metric.label.startsWith('Valor')) {
+                  <div class="value">{{ metric.value==null?(metric.count?'Indisponível':amount.format(0)):amount.format(metric.value) }}</div>
+                  <span>{{ digits.format(metric.count) }} operações</span>
+                } @else {
+                  <div class="value">{{ digits.format(metric.count) }}</div>
+                  @if (metric.value != null) { <span>{{ amount.format(metric.value) }}</span> }
+                }
+                @if (metric.missing) { <small> · {{ metric.missing }} sem valor registrado</small> }
+              </a>
+            }
+          </div>
+          <div class="card">
+            <div class="analysis-tabs" role="tablist" aria-label="Análises" (keydown)="navigateTabs($event)">
+              @for (name of tabs(); track name; let index=$index) {
+                <button type="button" role="tab" [id]="'intelligence-tab-'+index" aria-controls="intelligence-panel"
+                  [attr.aria-selected]="tab()===index" [attr.tabindex]="tab()===index?0:-1" (click)="changeTab(index)">{{ name }}</button>
+              }
+            </div>
+            <section id="intelligence-panel" role="tabpanel" [attr.aria-labelledby]="'intelligence-tab-'+tab()" class="pad">
+              <div class="field">
+                <label for="intelligence-sort">Ordenar por</label>
+                <select id="intelligence-sort" #sort [value]="order()" (change)="order.set(sort.value)">
+                  <option value="count">Quantidade</option><option value="value">Valor</option><option value="share">Participação</option>
+                  @if(kind()==='secundario' && tab()===0) { <option value="age">Tempo de espera</option> }
+                </select>
+              </div>
+              @if (kind()==='pagamento' && tab()===1) {
+                <ng-template #pivotRow [pixGridRows]="pivotRows()" let-row>
+                  <th scope="row"><a class="payer-name" routerLink="/transacoes" [queryParams]="link({entidade:row.payer})">{{ row.payer }}</a></th>
+                  <td>{{ digits.format(row.total) }}</td>
+                  <td>{{ row.missing===row.total?'Indisponível':amount.format(row.totalValue) }}
+                    @if(row.missing) { <small> · {{ row.missing }} sem valor</small> }
+                  </td>
+                  <td>{{ digits.format(row.settled) }}</td>
+                  <td>{{ digits.format(row.unknown) }}</td>
+                  <td>{{ percent.format(row.share) }}</td>
+                </ng-template>
+                <pix-data-grid label="Concentração por pagador" [rows]="pivotRows()" [rowTemplate]="pivotRow"
+                  [pageSizes]="[]" [columns]="[{label:'Pagador'},{label:'Operações'},{label:'Valor'},{label:'Liquidadas'},
+                    {label:'Sem resultado conhecido'},{label:'Participação'}]" />
+              } @else {
+              <ul class="analysis-rows">
+                @for (row of rows(); track row.filters['categoria'] ?? (row.label + row.detail)) {
+                  <li><a routerLink="/transacoes" [queryParams]="link(row.filters)">
+                    <span><strong>{{ label(row) }}</strong>
+                      @if(detail(row)) { <small>{{ detail(row) }}</small> }
+                      @if(kind()==='secundario' && tab()===0) {
+                        <small>{{ row.size==null?'Tamanho não observado':digits.format(row.size)+' itens no lote' }} ·
+                          {{ row.age==null?'Espera não observada':age(row.age)+' de espera' }}</small>
+                      }
+                    </span>
+                    <progress [value]="row.share??0" max="1" aria-label="Participação"></progress>
+                    <span class="analysis-number"><strong>{{ digits.format(row.count) }}</strong> · {{ percent.format(row.share??0) }}
+                      <small>{{ row.value==null?'Valor indisponível':amount.format(row.value) }}
+                        @if (row.missing) { · {{ row.missing }} sem valor }</small>
+                    </span>
+                  </a></li>
+                } @empty { <li class="alert info">Nenhuma ocorrência para esta análise.</li> }
+              </ul>
+              }
+            </section>
+          </div>
+        }
+      }
+    }
+  }
+</section>

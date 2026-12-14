@@ -1,5 +1,5 @@
 import { periodFrom, previousPeriod, queryReceiving, receivingExchange, stagesPerQuery } from './pix-receiving.mjs';
-import { receivingDashboard, receivingList } from './pix-receiving-dashboard.mjs';
+import { receivingDashboard, receivingIntelligence, receivingList } from './pix-receiving-dashboard.mjs';
 
 const periodKey = ({start,end}) => start+'/'+end;
 const ttl = 5*60_000;
@@ -52,7 +52,7 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
   }
 
   return async (url,res)=>{
-    const matched=/^\/api\/pix\/recebimentos\/(principal|secundario)\/(resumo|transacoes|detalhe|corpos|progresso)$/.exec(url.pathname);
+    const matched=/^\/api\/pix\/recebimentos\/(principal|secundario)\/(resumo|analise|transacoes|detalhe|corpos|progresso)$/.exec(url.pathname);
     if (!matched) return send(res,404,{error:'Rota indisponível.'});
     const [,channel,path]=matched;
     const period=periodFrom(url.searchParams);
@@ -77,6 +77,7 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
         return send(res,200,receivingDashboard(actual.value,earlier.status==='fulfilled'?earlier.value:null,channel));
       }
       const result=await load(channel,period,res);
+      if (path==='analise') return send(res,200,result.intelligence ??= receivingIntelligence(result,channel));
       if (path==='transacoes') return send(res,200,receivingList(result,url.searchParams,channel));
       const id=url.searchParams.get('id');
       const row=result.records.find(item=>item.id===id);

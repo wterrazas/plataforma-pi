@@ -181,8 +181,10 @@ export function receivingList(result, params, channel) {
   const axis=lookup('evento');
   const rows=result.records.filter(row=>{
     if(status && row.status!==status || type && row.type!==type) return false;
-    if(dimension && !Object.hasOwn(categories(row,channel),dimension)) return false;
-    if(dimension && !categories(row,channel)[dimension].some(([key])=>key===category)) return false;
+    if (dimension) {
+      const values = analysisCategories(row,channel,result.period)[dimension];
+      if (!Array.isArray(values) || !values.some(([key])=>key===category)) return false;
+    }
     if(wait && (row.status==='Crédito registrado' || bandOf(row,t(result.period.end))!==wait || (state && waitState(row)!==state))) return false;
     if(Number.isFinite(start) && Number.isFinite(end)) {
       const time=t(axis==='credito'?row.creditedAt:axis==='notificacao'?row.notificationAt:row.initiatedAt);
@@ -200,4 +202,61 @@ export function receivingList(result, params, channel) {
   const page=Math.min(Math.max(0,Number.parseInt(lookup('page'),10)||0),Math.max(0,Math.ceil(rows.length/size)-1));
   return {total:rows.length,page,size,issues:result.issues,rows:rows.slice(page*size,(page+1)*size)
     .map(({id,endToEnd,amount,startedAt,status,type,payer,recipient})=>({id,endToEnd,amount,startedAt,status,type,payer,recipient}))};
+}
+
+function analysisCategories(row, channel, period) {
+  const existing = categories(row,channel);
+  if (channel === 'principal') {
+    const positive = String(row.validationResult) === '1';
+    const negative = String(row.validationResult) === '0';
+    const credited = t(row.creditedAt) >= t(period.start) && t(row.creditedAt) < t(period.end);
+    const [ispb,name] = existing.institution[0];
+    const states = [
+      ...(positive ? [['positiva','Validação positiva']] : []),
+      ...(negative ? [['negativa','Validação negativa']] : []),
+      ...(positive && !credited ? [['sem-credito','Crédito não observado no período']] : []),
+      ...(credited ? [['credito','Crédito registrado']] : []),
+    ];
+    return {...existing,validacao:states,origem:states.map(([key,label])=>[ispb+':'+key,name,label]),
+      causa:negative ? [validationReason(row)] : []};
+  }
+  const pending = row.status !== 'Crédito registrado';
+  return {...existing,pendencia:pending ? [[waitState(row),waitState(row)]] : [],
+    lotePendente:pending ? [[row.batchId || 'unknown',row.batchId || 'Lote não observado']] : []};
+}
+
+export function receivingIntelligence(result, channel) {
+  const byType = channel === 'principal' ? ['', 'credito', 'devolucao'] : [''];
+  const reports = {};
+  const end = t(result.period.end);
+  const groups = (records,dimension,extra) => {
+    const metrics = new Map();
+    for (const row of records) for (const [key,label,detail] of analysisCategories(row,channel,result.period)[dimension]) {
+      const metric = metrics.get(key) ?? {label,detail,count:0,cents:0,known:0,size:null,age:null,
+        filters:{...extra,dimensao:dimension,categoria:key}};
+      metric.count++;
+      if (Number.isFinite(row.amount)) { metric.known++; metric.cents+=money(row.amount); }
+      if (dimension === 'lotePendente') {
+        if (row.batchSize) metric.size = Math.max(metric.size ?? 0,row.batchSize);
+        const age=end-t(row.initiatedAt);
+        if (Number.isFinite(age) && age >= 0) metric.age = Math.max(metric.age ?? 0,age);
+      }
+      metrics.set(key,metric);
+    }
+    return [...metrics.values()].map(({cents,known,count,...metric})=>({
+      ...metric,count,missing:count-known,value:known ? cents/100 : null,share:count/records.length,
+    }));
+  };
+  for (const type of byType) {
+    const records = type ? result.records.filter(row=>row.type===type) : result.records;
+    const extra = type ? {tipo:type} : {};
+    const summaryDimension = channel === 'principal' ? 'validacao' : 'pendencia';
+    const pending = records.filter(row=>row.status!=='Crédito registrado');
+    reports[type] = {total:records.length,summary:[
+      {label:'Operações encontradas',count:records.length,filters:extra},
+      ...groups(records,summaryDimension,extra),
+    ],primary:groups(channel==='principal'?records:pending,channel==='principal'?'origem':'lotePendente',extra),
+    secondary:groups(records,channel==='principal'?'causa':'pendencia',extra),pivot:[]};
+  }
+  return {issues:result.issues,reports};
 }

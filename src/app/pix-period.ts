@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, Injectable, InjectionToken, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, Injectable, InjectionToken, computed, effect, inject, input, output, signal } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import type { KibanaDiscoverConfig } from './kibana-discover';
 import type { ObservedTransaction } from './pix-snapshot';
@@ -86,6 +86,12 @@ const presets = [
   ['hora','Última hora'], ['hoje','Hoje'], ['24h','Últimas 24 horas'],
   ['7d','Últimos 7 dias'], ['30d','Últimos 30 dias'], ['personalizado','Período personalizado'],
 ];
+export const transactionKinds = {
+  pagamento:'Pagamento', principal:'Recebimento - Canal Principal', secundario:'Recebimento - Canal Secundário',
+} as const;
+export function transactionKind(value: string | undefined) {
+  return value === 'pagamento' || value === 'principal' || value === 'secundario' ? value : '';
+}
 const hour = 3_600_000;
 const iso = (value: number) => new Date(value).toISOString();
 
@@ -146,7 +152,7 @@ export class PixPeriod {
           !['principal','secundario'].includes(query.get('tipoTransacao') ?? '') && query.has('de') && query.has('ate')) {
         this.lastPaymentPeriod.set(this.period());
       }
-      if (!query.has('de') && !query.has('ate') && ['/', '/transacoes/', '/inteligencia'].some(path =>
+      if (!query.has('de') && !query.has('ate') && ['/', '/transacoes/'].some(path =>
         this.router.url.split('?')[0] === path || (path === '/transacoes/' && this.router.url.startsWith(path)))) {
         queueMicrotask(() => {
           if (this.router.url === event.urlAfterRedirects) {
@@ -230,6 +236,27 @@ export class PixPeriod {
     });
     return result.asReadonly();
   }
+}
+
+@Component({
+  selector:'pix-transaction-kind-picker',
+  template:`
+    <div class="field">
+      <label for="transaction-type">Tipo de transação</label>
+      <select id="transaction-type" required #kind [value]="value()" (change)="select(kind.value)">
+        <option value="">Selecione o tipo</option>
+        @for (option of kinds; track option[0]) {
+          <option [value]="option[0]" [selected]="value() === option[0]">{{ option[1] }}</option>
+        }
+      </select>
+    </div>
+  `,
+})
+export class TransactionKindPicker {
+  readonly value = input('');
+  readonly changed = output<ReturnType<typeof transactionKind>>();
+  protected readonly kinds = Object.entries(transactionKinds);
+  protected select(value: string) { this.changed.emit(transactionKind(value)); }
 }
 
 @Component({
