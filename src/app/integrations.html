@@ -20,6 +20,65 @@
     @if (state.data.issues.length) { <p class="alert info">{{ issue(state.data.issues) }}</p> }
     @if (state.data.outboundPartial) { <p class="alert info">A leitura das chamadas HTTP de saída foi parcial. Os totais disponíveis podem estar incompletos.</p> }
     <p class="integration-scope">Indicadores calculados sobre as chamadas vinculadas às jornadas encontradas. Chamadas de entrada compartilhadas por um lote são contadas uma vez.</p>
+    @if (payment(); as report) {
+      <div class="integration-grid payment-charts">
+        <section class="card">
+          <div class="head chart-heading"><h2>Tempo de resposta por integração</h2><p class="chart-description">Acompanhe a média e o P95 ao longo do período para localizar picos e identificar quando as chamadas mais lentas se afastam da média.</p></div>
+          <div class="pad">
+            @if (latency(); as row) {
+              <div class="field"><label for="integration-latency">Integração</label>
+                <select id="integration-latency" #route (change)="latency.set(latencyRows()[+route.value])">
+                  @for (item of latencyRows(); track item.id; let index = $index) { <option [value]="index">{{ item.label }}</option> }
+                </select>
+              </div>
+              <pix-receiving-trend [label]="row.label" format="ms" [windows]="report.windows" [series]="latencySeries()" [fill]="true"
+                [interactive]="true" (activated)="openPoint(details,row,$event,report.snapshot)" />
+            } @else { <p role="status">Nenhuma duração HTTP registrada neste período.</p> }
+          </div>
+        </section>
+        <section class="card">
+          <div class="head chart-heading"><h2>Respostas HTTP por integração</h2><p class="chart-description">Selecione uma das cinco integrações com maior volume e acompanhe a distribuição das respostas HTTP ao longo do período.</p></div>
+          <div class="pad">
+            @if (http(); as row) {
+              <div class="integration-highlight"><span>{{ row.label }}</span><strong>{{ row.count | number }} chamadas</strong></div>
+              <ul class="integration-ranking" aria-label="Integrações com maior volume HTTP">
+                @for (item of ranking(); track item.id) {
+                  <li><button type="button" [attr.aria-pressed]="item.id===row.id" (click)="http.set(item)">
+                    <span>{{ item.label }}</span><strong>{{ item.count | number }}</strong><small>{{ item.count/httpTotal() | percent:'1.0-1' }}</small>
+                  </button></li>
+                }
+              </ul>
+              <div class="integration-values">
+                @for (segment of row.segments; track segment.id) {
+                  <button type="button" class="integration-label" (click)="open(details,segment.id,row.label+' · '+segment.label,report.snapshot)">{{ segment.label }} <strong>{{ segment.count | number }}</strong></button>
+                }
+              </div>
+              <pix-receiving-trend [label]="row.label" [windows]="report.windows" [series]="httpSeries()"
+                [interactive]="true" (activated)="openPoint(details,row,$event,report.snapshot)" />
+            } @else { <p role="status">Nenhuma chamada HTTP encontrada neste período.</p> }
+          </div>
+        </section>
+        @for (panel of diagnostics(); track panel.title) {
+          <section class="card">
+            <div class="head chart-heading"><h2>{{ panel.title }}</h2><p class="chart-description">{{ panel.description }}</p></div>
+            <div class="integration-blocks">
+              @for (group of panel.groups; track group.label) {
+                <section>
+                  <h3>{{ group.label }}</h3>
+                  @for (entry of group.rows; track entry.metric.id) {
+                    <button type="button" class="integration-diagnostic" (click)="open(details,entry.metric.id,entry.metric.label,report.snapshot)">
+                      <span>{{ entry.label }}</span>
+                      <span class="progress" aria-hidden="true"><span [style.width.%]="100*entry.metric.count/maximum(panel)"></span></span>
+                      <strong>{{ entry.metric.count | number }}</strong>
+                    </button>
+                  }
+                </section>
+              } @empty { <p role="status">Nenhuma ocorrência com evidência neste período.</p> }
+            </div>
+          </section>
+        }
+      </div>
+    } @else {
     <div class="integration-grid">
       @for (panel of state.data.panels; track panel.title) {
         @let max = maximum(panel);
@@ -63,6 +122,7 @@
         </section>
       }
     </div>
+    }
   }
 }
 

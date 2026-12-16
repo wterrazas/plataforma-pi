@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { PixPeriod } from './pix-period';
 import { formatBRL } from './transactions';
 
@@ -9,8 +9,8 @@ export interface ReceivingTrendSeries {
   samples?:number[];
   dashed?:boolean;
 }
-type Format = 'count'|'currency'|'time'|'rate';
-const colors = ['var(--primary)','#527fbf','#15997d'];
+type Format = 'count'|'currency'|'time'|'rate'|'ms';
+const colors = ['var(--primary)','#527fbf','#15997d','#b87933','#9b647e','#757982'];
 const number = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
 const percent = new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
 
@@ -26,7 +26,7 @@ const percent = new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDi
       <svg viewBox="0 0 640 235" tabindex="0" role="group"
         [attr.aria-label]="label() + '. Use as setas para consultar os intervalos.'"
         (pointermove)="at($event)" (pointerleave)="index.set(null)" (focus)="index.set(0)" (blur)="index.set(null)"
-        (keydown)="keyboard($event)">
+        (keydown)="keyboard($event)" (click)="activate()">
         @for(tick of ticks();track tick.value) {
           <line x1="12" x2="572" [attr.y1]="tick.y" [attr.y2]="tick.y" class="axis-line"/>
           <text x="580" [attr.y]="tick.y+4">{{ display(tick.value) }}</text>
@@ -39,6 +39,9 @@ const percent = new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDi
             @if(segment.length===1) {
               <circle [attr.cx]="segment[0].x" [attr.cy]="segment[0].y" r="3" [attr.fill]="colors[i]"/>
             } @else {
+              @if (fill() && i===0) {
+                <polygon [attr.points]="area(segment)" fill="var(--primary)" opacity=".08"/>
+              }
               <polyline [attr.points]="coordinates(segment)" [attr.stroke]="colors[i]" fill="none"
                 stroke-width="2.4" stroke-linecap="round" [attr.stroke-dasharray]="series()[i].dashed ? '6 4' : null"/>
             }
@@ -88,6 +91,9 @@ export class ReceivingTrend {
   readonly format=input<Format>('count');
   readonly windows=input.required<{start:string;end:string}[]>();
   readonly series=input.required<ReceivingTrendSeries[]>();
+  readonly fill=input(false);
+  readonly interactive=input(false);
+  readonly activated=output<number>();
   protected readonly period=inject(PixPeriod);
   protected readonly colors=colors;
   protected readonly index=linkedSignal<number|null>(()=>{this.series();return null;});
@@ -131,10 +137,12 @@ export class ReceivingTrend {
   private x(index:number){return 12+560*(this.windows().length===1?.5:index/Math.max(1,this.windows().length-1));}
   protected y(value:number){return 203-191*value/this.max();}
   protected coordinates(segment:{x:number;y:number}[]){return segment.map(point=>point.x+','+point.y).join(' ');}
+  protected area(segment:{x:number;y:number}[]){return segment[0].x+',203 '+this.coordinates(segment)+' '+segment.at(-1)!.x+',203';}
   protected display(value:number|null|undefined){
     if(value==null)return 'Indisponível';
     if(this.format()==='currency')return formatBRL.format(value);
     if(this.format()==='time')return number.format(value/1000)+' s';
+    if(this.format()==='ms')return number.format(value)+' ms';
     return this.format()==='rate'?percent.format(value):number.format(value);
   }
   protected at(event:PointerEvent){
@@ -143,6 +151,7 @@ export class ReceivingTrend {
     this.index.set(Math.max(0,Math.min(this.windows().length-1,Math.round(relative*(this.windows().length-1)))));
   }
   protected keyboard(event:KeyboardEvent){
+    if(this.interactive() && (event.key==='Enter' || event.key===' ')){event.preventDefault();this.activate();return;}
     if(event.key==='Escape'){this.index.set(null);return;}
     const last=this.windows().length-1;
     const current=this.index()??0;
@@ -151,4 +160,5 @@ export class ReceivingTrend {
     event.preventDefault();
     this.index.set(Math.max(0,Math.min(last,target)));
   }
+  protected activate(){const index=this.index();if(this.interactive() && index!==null)this.activated.emit(index);}
 }

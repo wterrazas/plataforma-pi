@@ -51,3 +51,18 @@ test('latência HTTP não usa duração inferida e devolução usa o intervalo a
   assert.equal(report.panels[3].rows.length,1);
   assert.match(report.panels[3].rows[0].label,/^Aguardando confirmação/);
 });
+
+test('séries de pagamento alinham as famílias de código e preservam as amostras por intervalo',async ()=>{
+  const service='/consultar';
+  const records = [25,75].map((loggedDurationMs,i)=>({id:'op'+i,events:[{
+    service,requestId:'req'+i,startedAt,httpStatus:i ? 503 : 200,loggedDurationMs,
+  }]}));
+  const report = await integrationResponse({issues:[],records},period,'pagamento',{});
+  const point = report.panels[0].rows[0].points[1];
+  assert.deepEqual({mean:point.mean,p95:point.p95,count:point.count},{mean:50,p95:75,count:2});
+  const http=report.panels[1].rows[0];
+  assert.deepEqual(http.segments.map(segment=>segment.points[1].count),[1,1]);
+  assert.deepEqual(integrationDetails(period,'pagamento',new URLSearchParams({
+    snapshot:report.snapshot,grupo:http.points[1].id,
+  })).statuses,{200:1,503:1});
+});

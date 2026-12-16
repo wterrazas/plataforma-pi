@@ -158,6 +158,25 @@ export async function integrationReport(result,period,kind,connection,activity) 
     if (call.missing) exceptions.add(call.route+' · Sem resposta observada',call);
   }
   const details = new Map();
+  const step = Math.max(1,Math.ceil((end-start)/60_000/30))*60_000;
+  const windows = Array.from({length:Math.ceil((end-start)/step)},(_,i)=>({
+    start:new Date(start+i*step).toISOString(),end:new Date(Math.min(end,start+(i+1)*step)).toISOString(),
+  }));
+  function series(id,entries,measureLatency) {
+    const buckets = windows.map(()=>[]);
+    for (const entry of entries) {
+      const bucket = buckets[Math.floor((Date.parse(entry.at)-start)/step)];
+      if (bucket) bucket.push(entry);
+    }
+    return buckets.map((bucket,i)=>{
+      const pointId = id+'-t'+i;
+      if (bucket.length) details.set(pointId,bucket);
+      if (!measureLatency) return {id:pointId,count:bucket.length};
+      const times = bucket.map(entry=>entry.ms).sort((a,b)=>a-b);
+      return {id:pointId,count:times.length,mean:times.length ? times.reduce((sum,ms)=>sum+ms,0)/times.length : null,
+        p95:times.length ? times[Math.ceil(times.length*.95)-1] : null};
+    });
+  }
   const panels = [latency,codes,stages,exceptions].map(({title,description,unit,groups},index) => {
     const rows = [...groups].map(([label,entries],position) => {
       const id = index+'-'+position;
@@ -169,21 +188,22 @@ export async function integrationReport(result,period,kind,connection,activity) 
           if (!families.has(family)) families.set(family,[]);
           families.get(family).push(entry);
         }
-        return {id,label,count:entries.length,segments:[...families].sort(([a],[b])=>collator.compare(a,b)).map(([family,sample],offset)=>{
+        return {id,label,count:entries.length,...(isPayment && {points:series(id,entries,false)}),
+          segments:[...families].sort(([a],[b])=>collator.compare(a,b)).map(([family,sample],offset)=>{
           const key = id+'-'+offset;
           details.set(key,sample);
-          return {id:key,label:family,count:sample.length};
+          return {id:key,label:family,count:sample.length,...(isPayment && {points:series(key,sample,false)})};
         })};
       }
       const times = entries.map(entry=>entry.ms).filter(ms=>ms != null).sort((a,b)=>a-b);
       const batches = isAsync && index === 3 ? new Set(entries.map(entry=>entry.batch).filter(Boolean)).size : undefined;
-      return {id,label,count:entries.length,batches,...(unit === 'ms' && {
+      return {id,label,count:entries.length,batches,...(isPayment && index===0 && {points:series(id,entries,true)}),...(unit === 'ms' && {
         mean:times.reduce((total,ms)=>total+ms,0)/times.length,p95:times[Math.ceil(times.length*.95)-1],
       })};
     }).sort((a,b)=>(b.p95??b.count)-(a.p95??a.count) || collator.compare(a.label,b.label));
     return {title,description,unit,rows};
   });
-  return {panels,details,issues:[...result.issues],outboundPartial:outgoing.partial};
+  return {panels,details,windows,issues:[...result.issues],outboundPartial:outgoing.partial};
 }
 
 export async function integrationResponse(result,period,kind,connection) {
