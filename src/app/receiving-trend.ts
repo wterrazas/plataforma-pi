@@ -83,6 +83,7 @@ const percent = new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDi
     .axis-line{stroke:var(--line);stroke-dasharray:4 4}
     .marker-line{stroke:var(--muted);stroke-dasharray:3 3}
     .trend-tooltip{top:0;max-width:min(100%,260px);width:max-content}
+    .trend-tooltip .pix-tooltip-heading strong{min-width:0;overflow-wrap:anywhere}
     @media(max-width:600px){.trend-tooltip{left:auto!important;right:0}}
   `],
 })
