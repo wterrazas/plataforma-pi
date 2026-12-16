@@ -400,6 +400,19 @@ test('sucesso do passo 5 comprova liquidação e permanece no indicador de débi
   const noDebit = await queryPix({...query,fetcher:elasticFixture([...payment,orderResponse,debitRequest,
     {...debitResponse,Body:debitResponse.Body.replace('sim-auto','sim-outro')}])});
   assert.equal(noDebit.records[0].status,'Desconhecida');
+  const nearEnd = '2026-12-07T12:59:58Z';
+  const later = '2026-12-07T13:00:02Z';
+  const boundary = [
+    ...order('sim-liquidado',nearEnd), {...orderResponse,'@timestamp':nearEnd},
+    {...debitRequest,'@timestamp':period.end}, {...debitResponse,'@timestamp':later},
+    ...order('fora-do-periodo','2026-12-07T13:00:01Z'),
+  ];
+  const early = await queryPix({...query,observedAt:Date.parse('2026-12-07T13:00:01Z'),fetcher:elasticFixture(boundary)});
+  assert.deepEqual(early.records.map(row=>row.status),['Aguardando confirmação']);
+  const late = await queryPix({...query,observedAt:Date.parse('2026-12-07T13:05:00Z'),fetcher:elasticFixture(boundary)});
+  assert.deepEqual(late.records.map(row=>row.status),['Liquidada']);
+  assert.equal(late.records[0].confirmedAt,'2026-12-07T13:00:02.000Z');
+  assert.equal(listPage(late.records,new URLSearchParams({status:'Liquidada'})).total,1);
 });
 
 test('pivô soma centavos por pagador e resultado, mesmo quando falta o valor', () => {

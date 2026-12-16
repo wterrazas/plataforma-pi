@@ -81,6 +81,13 @@ function windows({start,end}) {
 function bucketIndex(buckets, time) {
   return buckets.findIndex(bucket=>time>=t(bucket.start) && time<t(bucket.end));
 }
+function creditSeriesTime(row, period, channel) {
+  const credited = t(row.creditedAt);
+  if (channel === 'principal' && credited >= t(period.end)) {
+    return Math.max(t(period.start),t(row.initiatedAt));
+  }
+  return credited;
+}
 function duration(from,to) {
   const value=t(to)-t(from);
   return Number.isFinite(value) && value>=0 ? value : null;
@@ -97,7 +104,8 @@ function collect(result, channel) {
   for (const record of records) {
     const entry = rows[bucketIndex(grid,t(record.initiatedAt))];
     const notified = rows[bucketIndex(grid,t(record.notificationAt))];
-    const credited = rows[bucketIndex(grid,t(record.creditedAt))];
+    const creditIndex = bucketIndex(grid,creditSeriesTime(record,period,channel));
+    const credited = rows[creditIndex];
     if (entry) entry.entries++;
     if (notified) notified.notified++;
     if (credited) {
@@ -109,8 +117,7 @@ function collect(result, channel) {
       if (ispb && record.amount != null) {
         const current=institutions.get(ispb)??{key:ispb,name:institutionLabel(record.payer),
           all:Array(grid.length).fill(0),credito:Array(grid.length).fill(0),devolucao:Array(grid.length).fill(0)};
-        const index=bucketIndex(grid,t(record.creditedAt));
-        current.all[index]+=money(record.amount); current[record.type][index]+=money(record.amount);
+        current.all[creditIndex]+=money(record.amount); current[record.type][creditIndex]+=money(record.amount);
         institutions.set(ispb,current);
       }
     }
@@ -128,7 +135,8 @@ function collect(result, channel) {
     pre:p95(row.pre),post:p95(row.post),full:p95(row.full),rate:row.cohort?row.confirmed/row.cohort:null,
     preCount:row.pre.length,postCount:row.post.length,fullCount:row.full.length,rateCount:row.cohort,
   });
-  const diagnostics = statusValues.map(status=>{
+  const tabs = channel === 'principal' ? [...statusValues,'Aguardando confirmação'] : statusValues;
+  const diagnostics = tabs.map(status=>{
     const filtered=records.filter(record=>!status||record.status===status);
     const blocks={};
     for(const record of filtered) for(const [key,entries] of Object.entries(categories(record,channel))) {
@@ -187,7 +195,7 @@ export function receivingList(result, params, channel) {
     }
     if(wait && (row.status==='Crédito registrado' || bandOf(row,t(result.period.end))!==wait || (state && waitState(row)!==state))) return false;
     if(Number.isFinite(start) && Number.isFinite(end)) {
-      const time=t(axis==='credito'?row.creditedAt:axis==='notificacao'?row.notificationAt:row.initiatedAt);
+      const time=axis==='credito'?creditSeriesTime(row,result.period,channel):t(axis==='notificacao'?row.notificationAt:row.initiatedAt);
       if(!(time>=start && time<end)) return false;
     }
     return !search || [row.id,row.original,row.batchId,row.validationId,...row.events.map(event=>event.requestId)]
@@ -209,7 +217,7 @@ function analysisCategories(row, channel, period) {
   if (channel === 'principal') {
     const positive = String(row.validationResult) === '1';
     const negative = String(row.validationResult) === '0';
-    const credited = t(row.creditedAt) >= t(period.start) && t(row.creditedAt) < t(period.end);
+    const credited = creditSeriesTime(row,period,channel) >= t(period.start) && creditSeriesTime(row,period,channel) < t(period.end);
     const [ispb,name] = existing.institution[0];
     const states = [
       ...(positive ? [['positiva','Validação positiva']] : []),

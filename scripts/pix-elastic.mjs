@@ -1,3 +1,5 @@
+import { confirmationWindow } from './pix-period.mjs';
+
 const stages = [
   ['pix-chave-enderecamento*', '/chaveenderecamento-api/legado/consultar'],
   ['pix-pagamento-instantaneo*', '/pagamentoinstantaneo-api/legado/requisitarEfetivacaoOrdemPagamento'],
@@ -176,7 +178,7 @@ export async function readHttpClientLogs({start, end, event, ...connection}) {
   return calls.sort((a, b) => a.requested - b.requested || a.responded - b.responded);
 }
 
-export async function queryPix({start, end, base, credentials, timeZone = 'America/Sao_Paulo', signal = new AbortController().signal, maxDocuments = Infinity, fetcher = fetch, onProgress = () => {}, stageCache}) {
+export async function queryPix({start, end, base, credentials, timeZone = 'America/Sao_Paulo', signal = new AbortController().signal, maxDocuments = Infinity, fetcher = fetch, onProgress = () => {}, stageCache, observedAt}) {
   const issues = new Set();
   let reads = 0;
   let examined = 0;
@@ -190,7 +192,8 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
     onProgress(++completed, activity);
     return result;
   }
-  const range = { range: { '@timestamp': { gte: start, lt: end } } };
+  const confirmation = confirmationWindow(end,observedAt);
+  const range = { range: { '@timestamp': { gte: start, lt: confirmation.end } } };
   const request = elasticClient({base, credentials, signal, fetcher});
   async function elastic(path, body, method = 'POST') {
     const data = await request(path, body, method);
@@ -304,7 +307,7 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
     const fields = ['@timestamp', 'RequestId', 'EventId', 'messageTemplate', 'Body'];
     const consume = (source, concreteIndex) => collect(rows, source, concreteIndex, stage === qrStage);
     const limit = Math.ceil(maxDocuments / 8);
-    const from = Date.parse(start), to = Date.parse(end);
+    const from = Date.parse(start), to = Date.parse(confirmation.end);
     const bucketEnd = time => (Math.floor(time / stageIntervalMs) + 1) * stageIntervalMs;
     const keyFor = time => path + '/' + time;
     let hasOverlap = false;
@@ -653,7 +656,9 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
       payer: payerDetails.nome || 'Indisponível', recipient: recipientDetails.nome || 'Indisponível',
       payerDetails, recipientDetails,
       // O autorizador só efetiva o débito após a liquidação.
-      status: finalDebit ? 'Liquidada' : 'Desconhecida', complete: Boolean(complete),
+      status: finalDebit ? 'Liquidada' : confirmation.awaits(initiated) ? 'Aguardando confirmação' : 'Desconhecida',
+      confirmedAt: finalDebit ? new Date(finalDebit.responseLoggedAt ?? finalDebit.responseAt ?? finalDebit.last).toISOString() : undefined,
+      complete: Boolean(complete),
       identifiers: {
         [E2E]: id,
         ...(jd && { [JD]: jd }),
@@ -667,5 +672,5 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
   }
   if (!reads) throw Error('Fonte indisponível');
   finishStep();
-  return {records, counts, payloads, issues: [...issues]};
+  return {records, counts, payloads, issues: [...issues], confirmation};
 }

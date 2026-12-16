@@ -51,6 +51,31 @@ function matches(hit,filter) {
 const run=(channel,fetcher)=>queryReceiving({channel,period,lookbackMinutes:15,base:'http://fixture.test',credentials:'fixture',
   signal:new AbortController().signal,fetcher});
 
+test('crédito tardio permanece na faixa de entrada do Canal Principal', async () => {
+  const selected={...period,end:'2026-12-11T08:01:00Z'};
+  const end=Date.parse(selected.end);
+  const docs=[
+    received(validation,58,'val',syncPath,item(idA)),
+    received(validation,59,'val',syncPath,{resultado:1},true),
+    received(register,61,'reg',creditPath,{endToEndId:idA,valor:10}),
+    received(register,62,'reg',creditPath,{idCreditoSgct:'credito',dtHrCreditoSgct:'2026-12-11T08:01:02Z'},true),
+    received(validation,63,'val-futura',syncPath,item(idB)),
+    received(validation,64,'val-futura',syncPath,{resultado:1},true),
+  ];
+  const query=observedAt=>queryReceiving({channel:'principal',period:selected,lookbackMinutes:15,observedAt,
+    base:'http://fixture.test',credentials:'fixture',signal:new AbortController().signal,fetcher:fixture(docs,[])});
+  const early=await query(end+1000);
+  assert.deepEqual(early.records.map(row=>row.status),['Aguardando confirmação']);
+  const late=await query(end+300_000);
+  assert.deepEqual(late.records.map(row=>row.status),['Crédito registrado']);
+  const dashboard=receivingDashboard(late,null,'principal');
+  assert.equal(dashboard.creditCount,1);
+  const bucket=dashboard.series.find(point=>point.credited);
+  assert.equal(receivingList(late,new URLSearchParams({
+    faixaDe:bucket.start,faixaAte:bucket.end,evento:'credito',
+  }),'principal').total,1);
+});
+
 test('canal secundário separa lote e itens, preserva tentativas e exige o par de correlação',async()=>{
   const requests=[];
   const fetcher=fixture([

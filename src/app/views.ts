@@ -168,7 +168,7 @@ export class TransactionSearch {
     iniciacao:this.initiation(),faixaDe:this.bucket()?.from ?? '',faixaAte:this.bucket()?.to ?? '',
     ultimaEtapa:this.ultimaEtapa() ?? '',ispbRecebedor:this.ispbRecebedor() ?? '',evidencia:this.evidencia() ?? '',
   }) : null);
-  protected readonly statuses = ['Liquidada','Rejeitada','Desconhecida','Não mapeado'];
+  protected readonly statuses = ['Liquidada','Rejeitada','Aguardando confirmação','Desconhecida','Não mapeado'];
   protected readonly issue = issueMessage;
   protected readonly currency = formatBRL;
   protected readonly badgeClass = financialBadgeClass;
@@ -380,6 +380,9 @@ export class TransactionSearch {
             <dd>{{ item.amount === null ? 'Indisponível' : currency.format(item.amount) }}</dd>
           </dl>
         </section>
+        @if (item.confirmedAt && afterPeriod(item.confirmedAt)) {
+          <p>Liquidação confirmada após o período selecionado em {{ formatLogDate(item.confirmedAt) }}.</p>
+        }
         <h2>Jornada técnica</h2>
         @if (missingTraceStages(); as missing) {
           @if (missing.length) {
@@ -502,6 +505,8 @@ export class TransactionDetail {
     return [1, 2, 3, 4, 5].filter(stage => !observed.has(stage) && !(stage === 1 && manual))
       .map(stage => 'Etapa ' + stage);
   });
+
+  protected afterPeriod(value:string) { return Date.parse(value)>=Date.parse(this.period.period().ate); }
 
   protected stageTitle(event: TraceEvent): string {
     switch (event.stage) {

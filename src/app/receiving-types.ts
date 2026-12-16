@@ -2,11 +2,11 @@ import type { PixParty } from './pix-snapshot';
 import type { TraceEvent } from './transactions';
 
 export type ReceivingChannel = 'principal' | 'secundario';
-export type ReceivingStatus = 'Crédito registrado' | 'Validação negativa' | 'Sem confirmação observada';
+export type ReceivingStatus = 'Crédito registrado' | 'Validação negativa' | 'Sem confirmação observada' | 'Aguardando confirmação';
 export interface ReceivingEvent extends TraceEvent { eventId:string; url?:string }
 export interface ReceivingRow {
   id:string; endToEnd?:string; original?:string; type:'credito'|'devolucao'; amount:number|null; status:ReceivingStatus;
-  payer?:PixParty; recipient?:PixParty; startedAt:string; finishedAt?:string;
+  payer?:PixParty; recipient?:PixParty; startedAt:string; finishedAt?:string; creditedAt?:string;
   validationId?:string; jdpiId?:string; creditId?:string; creditTime?:string; batchId?:string; batchSize?:number;
   refundCode?:string; refundReason?:string; validationReason?:string; validationReasonDetail?:string; validationTime?:string;
   events?:ReceivingEvent[];

@@ -33,8 +33,10 @@ function load(period, response) {
     job = {controller,pending:true,clients:0,expires:Infinity,completed:0,activity:'Preparando consulta'};
     cache.set(key,job);
     active++;
+    const observedAt = Date.now();
+    const lifetime = observedAt < Date.parse(period.end)+120_000 ? 5_000 : ttl;
     job.promise = queryPix({
-      ...period, timeZone, base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH,
+      ...period, observedAt, timeZone, base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH,
       signal:controller.signal,maxDocuments,stageCache,
       onProgress: (completed, activity) => {
         job.completed = completed;
@@ -51,8 +53,8 @@ function load(period, response) {
       .finally(() => {
         active--;
         job.pending = false;
-        job.expires = Date.now()+ttl;
-        setTimeout(() => { if (cache.get(key) === job) cache.delete(key); },ttl).unref();
+        job.expires = Date.now()+lifetime;
+        setTimeout(() => { if (cache.get(key) === job) cache.delete(key); },lifetime).unref();
       });
   }
   job.clients++;
@@ -139,7 +141,7 @@ createServer(async (req,res) => {
     const controller = new AbortController();
     res.once('close', () => controller.abort());
     const calls = await readHttpClientLogs({
-      ...period, event, base:env.PIX_ELASTIC_URL, credentials:env.PIX_ELASTIC_AUTH, signal:controller.signal,
+      ...period, end:result.confirmation.end, event, base:env.PIX_ELASTIC_URL, credentials:env.PIX_ELASTIC_AUTH, signal:controller.signal,
     });
     return send(res,200,{...result.payloads[event.service+'#'+event.requestId], calls});
   } catch (error) {

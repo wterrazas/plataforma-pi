@@ -31,7 +31,7 @@
 .ranking button:is(:hover,[aria-pressed=true]) { background:var(--soft); }
 .ranking button span { overflow-wrap:anywhere; }
 .ranking button :is(strong,small) { text-align:end; }
-.receiving-tabs { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line); }
+.receiving-tabs { display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));border-bottom:1px solid var(--line); }
 .receiving-tabs button { border:0;border-bottom:2px solid transparent;padding:8px;display:grid;gap:4px;text-align:start;
   background:var(--card);color:var(--text);font-size:12px;overflow-wrap:anywhere; }
 .receiving-tabs button[aria-selected=true] { border-bottom-color:var(--primary);color:var(--primary);background:var(--soft); }

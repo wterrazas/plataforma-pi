@@ -28,6 +28,9 @@
       <article class="card stat">
         <span>Resultado desconhecido</span><div class="value">{{ sample.totals['Desconhecida'] }}</div>
         <a routerLink="/transacoes" [queryParams]="{tipoTransacao:'pagamento',...period.period(),status:'Desconhecida'}">Investigar operações</a>
+        @if (sample.totals['Aguardando confirmação']) {
+          <p><a routerLink="/transacoes" [queryParams]="{...period.period(),tipoTransacao:'pagamento',status:'Aguardando confirmação'}">{{ sample.totals['Aguardando confirmação'] }} aguardando confirmação</a></p>
+        }
       </article>
     </section>
     <div class="grid chart-pair">

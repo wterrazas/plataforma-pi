@@ -12,6 +12,7 @@ import { ReceivingChannel, ReceivingDashboard, ReceivingEvent, ReceivingRow, Rec
 
 const titles = {principal:'Recebimentos - Canal Principal',secundario:'Recebimentos - Canal Secundário'};
 const labels:Record<ReceivingStatus,string> = {
+  'Aguardando confirmação':'badge warning',
   'Crédito registrado':'badge', 'Validação negativa':'badge danger', 'Sem confirmação observada':'badge gray',
 };
 const storageKey=(channel:ReceivingChannel)=>'pix-receiving-period-'+channel;
@@ -80,7 +81,7 @@ export class ReceivingPage {
   protected readonly detail=this.period.watch<{row:ReceivingRow;discover?:KibanaDiscoverConfig;issues:string[]}>(()=>this.path()+'/detalhe',
     ()=>this.screen()==='detail'&&this.id()?{id:this.id()!}:null);
   protected readonly badge=labels;
-  protected readonly statuses=Object.keys(labels);
+  protected readonly statuses=computed(()=>Object.keys(labels).filter(status=>this.principal()||status!=='Aguardando confirmação'));
   protected readonly money=formatBRL;
   protected readonly digits=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
   protected readonly percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
@@ -145,6 +146,7 @@ export class ReceivingPage {
       try {sessionStorage.setItem(storageKey(channel),JSON.stringify(period));} catch {}
     });
   }
+  protected afterPeriod(value:string) { return Date.parse(value)>=Date.parse(this.period.period().ate); }
   protected shortDate(value:string,end:string){
     const duration=Date.parse(this.period.period().ate)-Date.parse(this.period.period().de);
     const showSeconds=Date.parse(end)-Date.parse(value)<60_000;

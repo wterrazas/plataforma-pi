@@ -1,5 +1,5 @@
 import { elasticClient, readHttpClientLogs } from './pix-elastic.mjs';
-import { periodFrom, previousPeriod } from './pix-period.mjs';
+import { confirmationWindow, periodFrom, previousPeriod } from './pix-period.mjs';
 
 const validationIndex = 'pix-validacao-api*';
 const robotIndex = 'pix-validacao-robo*';
@@ -67,12 +67,13 @@ function safeUrl(value) {
   } catch { return value.split('?')[0]; }
 }
 
-export async function queryReceiving({channel, period, lookbackMinutes, limit = 750000, onProgress = () => {}, ...connection}) {
+export async function queryReceiving({channel, period, lookbackMinutes, limit = 750000, observedAt, onProgress = () => {}, ...connection}) {
   const elastic = elasticClient(connection);
   const begin = Date.parse(period.start);
   const end = Date.parse(period.end);
   const from = begin - lookbackMinutes * minutes;
-  const range = {range:{'@timestamp':{gte:iso(from),lt:period.end}}};
+  const confirmation = confirmationWindow(period.end,channel === 'principal' ? observedAt : null);
+  const range = {range:{'@timestamp':{gte:iso(from),lt:confirmation.end}}};
   const issues = new Set();
   let examined = 0;
   let successes = 0;
@@ -257,6 +258,7 @@ export async function queryReceiving({channel, period, lookbackMinutes, limit = 
     const credit = op.credits.filter(event=>event.confirmed).sort((a,b)=>a.last-b.last)[0];
     const latestValidation = [...(channel === 'principal' ? op.validations : op.robots)].sort((a,b)=>b.last-a.last)[0];
     const negative = !credit && latestValidation?.result != null && String(latestValidation.result) === '0';
+    const initiated = op.validations.length ? Math.min(...op.validations.map(v=>v.first)) : null;
     const creditAttempt = credit ?? op.credits[0];
     const body = creditAttempt?.creditBody ?? op.body;
     const amount = typeof body?.valor === 'number' ? body.valor : typeof body?.valor === 'string' && body.valor.trim()
@@ -277,9 +279,10 @@ export async function queryReceiving({channel, period, lookbackMinutes, limit = 
         correlation:{kind:'Confirmada',evidence:event.documentId ? 'Notificação com EndToEnd e ID de validação' : 'Vínculo pelo EndToEnd'}};
     });
     const notification = op.robots.filter(event=>event.httpStatus === 202).sort((a,b)=>a.last-b.last)[0];
-    records.push({id:op.id,endToEnd:op.endToEnd,original:op.originalEndToEnd??op.original,type:op.type,status:credit?'Crédito registrado':negative?'Validação negativa':'Sem confirmação observada',
+    records.push({id:op.id,endToEnd:op.endToEnd,original:op.originalEndToEnd??op.original,type:op.type,status:credit?'Crédito registrado':negative?'Validação negativa':
+      initiated!==null&&confirmation.awaits(initiated)?'Aguardando confirmação':'Sem confirmação observada',
       amount:Number.isFinite(amount)?amount:null,payer:party(body?.pagador),recipient:party(body?.recebedor),
-      startedAt:iso(first),finishedAt:iso(last),initiatedAt:op.validations.length?iso(Math.min(...op.validations.map(v=>v.first))):null,
+      startedAt:iso(first),finishedAt:iso(last),initiatedAt:initiated===null?null:iso(initiated),
       notificationAt:notification?iso(notification.last):null,creditedAt:credit?iso(credit.responseAt??credit.last):null,
       validationId:latestValidation?.validationId ?? op.robots[0]?.validationId ?? op.validations[0]?.validationId,
       batchId:op.validations[0]?.requestId,batchSize:op.batchSize,
@@ -290,14 +293,14 @@ export async function queryReceiving({channel, period, lookbackMinutes, limit = 
       validationTime:latestValidation?.validationTime,events});
   }
   onProgress(4,'Organizando operações e evidências');
-  return {records,exchanges,issues:[...issues],period,searchFrom:iso(from)};
+  return {records,exchanges,issues:[...issues],period,searchFrom:iso(from),confirmation};
 }
 
 export async function receivingExchange(result, operationId, eventId, connection) {
   const event = result.exchanges.get(operationId+'#'+eventId);
   if (!event) return null;
   const calls = event.documentId ? [] : await readHttpClientLogs({
-    ...connection,start:result.searchFrom,end:result.period.end,event,
+    ...connection,start:result.searchFrom,end:result.confirmation?.end ?? result.period.end,event,
   });
   return {request:safeBody(event.request),response:safeBody(event.response),
     calls:calls.filter(call=>!/(?:connect|oauth)\/token(?:[/?]|$)/i.test(call.url ?? '')).map(call=>({

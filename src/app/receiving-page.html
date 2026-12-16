@@ -161,7 +161,7 @@
       </div>
       <div class="field"><label for="receiving-status">Resultado</label><select id="receiving-status" #receivingFilter [value]="filter()" (change)="filter.set(receivingFilter.value)">
         <option value="">Todos</option>
-        @for (status of statuses;track status) { <option [value]="status">{{ status }}</option> }
+        @for (status of statuses();track status) { <option [value]="status">{{ status }}</option> }
       </select></div>
       @if (principal()) {
         <div class="field"><label for="receiving-type">Tipo</label><select id="receiving-type" #typeFilter [value]="type()" (change)="type.set(typeFilter.value)">
@@ -232,6 +232,9 @@
           </div>
           <dl class="detail-total"><dt>Valor da transação</dt><dd>{{ row.amount===null?'Indisponível':money.format(row.amount) }}</dd></dl>
         </section>
+        @if (principal() && row.creditedAt && afterPeriod(row.creditedAt)) {
+          <p>Crédito confirmado após o período selecionado em {{ period.format(row.creditedAt) }}.</p>
+        }
         <h2>Jornada técnica</h2>
         @if (missing(row);as missing) { <p><strong>Sem registro na janela consultada</strong> · Etapas {{ missing }}</p> }
         <ol class="receiving-timeline" aria-label="Linha do tempo">

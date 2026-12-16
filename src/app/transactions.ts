@@ -1,17 +1,19 @@
 import { Injectable } from '@angular/core';
 
-export type FinancialStatus = 'Liquidada' | 'Rejeitada' | 'Desconhecida' | 'Débito confirmado' | 'Não mapeado';
+export type FinancialStatus = 'Liquidada' | 'Rejeitada' | 'Aguardando confirmação' | 'Desconhecida' | 'Débito confirmado' | 'Não mapeado';
 
 export const financialBadgeClass: Record<FinancialStatus, string> = {
   Liquidada: 'badge',
   'Débito confirmado': 'badge',
   Rejeitada: 'badge danger',
+  'Aguardando confirmação': 'badge warning',
   Desconhecida: 'badge gray',
   'Não mapeado': 'badge gray',
 };
 
 export interface Transaction {
   id: string;
+  confirmedAt?: string;
   amount: number;
   date: string;
   startedAt?: string;

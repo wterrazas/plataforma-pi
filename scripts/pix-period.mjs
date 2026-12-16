@@ -1,5 +1,13 @@
-﻿const statuses = ['Débito confirmado', 'Liquidada', 'Rejeitada', 'Desconhecida', 'Não mapeado'];
+﻿const statuses = ['Débito confirmado', 'Liquidada', 'Rejeitada', 'Aguardando confirmação', 'Desconhecida', 'Não mapeado'];
 const iso = value => new Date(value).toISOString();
+
+export function confirmationWindow(end, observedAt = null) {
+  const cutoff = Date.parse(end);
+  const grace = 120_000;
+  const until = observedAt === null ? cutoff : Math.min(observedAt,cutoff + grace);
+  const open = observedAt !== null && observedAt < cutoff + grace;
+  return {end:iso(until),open,awaits: started => open && started >= cutoff-grace && started < cutoff};
+}
 
 export function periodFrom(params) {
   const start = params.get('de');

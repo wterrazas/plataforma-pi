@@ -29,7 +29,9 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
       cache.set(key,job);
       const configured=Number(env[channel==='principal'?'PIX_RECEIVING_MAIN_LOOKBACK_MINUTES':'PIX_RECEIVING_ASYNC_LOOKBACK_MINUTES']);
       const lookbackMinutes=Number.isInteger(configured) && configured>=0 && configured<=10080 ? configured : budget[channel];
-      job.promise=queryReceiving({channel,period,lookbackMinutes,limit:maxDocuments,signal:controller.signal,...connection,
+      const observedAt=Date.now();
+      const lifetime=channel==='principal'&&observedAt<Date.parse(period.end)+120_000?5_000:ttl;
+      job.promise=queryReceiving({channel,period,lookbackMinutes,observedAt,limit:maxDocuments,signal:controller.signal,...connection,
         onProgress:(completed,activity)=>Object.assign(job,{completed,activity}),
       }).then(result=>{
         job.completed=stagesPerQuery;
@@ -39,8 +41,8 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
         if (cache.get(key)===job) cache.delete(key);
         throw error;
       }).finally(()=>{
-        job.pending=false;job.expires=Date.now()+ttl;
-        setTimeout(()=>{if(cache.get(key)===job) cache.delete(key);},ttl).unref();
+        job.pending=false;job.expires=Date.now()+lifetime;
+        setTimeout(()=>{if(cache.get(key)===job) cache.delete(key);},lifetime).unref();
       });
     }
     job.clients++;
