@@ -32,9 +32,6 @@
       <button type="button" class="icon-control" aria-label="Tema escuro" [attr.aria-pressed]="dark()" (click)="theme()">
         <i class="bi bi-moon" aria-hidden="true"></i>
       </button>
-      <a class="icon-control" routerLink="/investigacoes" aria-label="Abrir alertas e investigações">
-        <i class="bi bi-bell" aria-hidden="true"></i>
-      </a>
       <div class="profile">
         <label for="perfil">Perfil simulado</label>
         <select #profile class="select" id="perfil" (change)="selectProfile(profile.value)">

@@ -25,14 +25,9 @@ export class App {
     ] },
     { title: 'Operações Pix', items: [
       { path: '/transacoes', title: 'Transações', icon: 'bi-arrow-left-right', independentPeriod: true },
-      { path: '/inteligencia', title: 'Inteligência transacional', icon: 'bi-graph-up-arrow' },
-      { path: '/entidades', title: 'Entidades e relacionamentos', icon: 'bi-diagram-3' },
-      { path: '/performance', title: 'Performance e qualidade', icon: 'bi-activity' },
     ] },
     { title: 'Risco e segurança', items: [
       { path: '/fraudes', title: 'Fraudes e regras', icon: 'bi-shield-exclamation' },
-      { path: '/seguranca', title: 'Segurança de APIs', icon: 'bi-shield-lock' },
-      { path: '/investigacoes', title: 'Alertas e investigações', icon: 'bi-bell' },
     ] },
     { title: 'Gestão', items: [
       { path: '/relatorios', title: 'Relatórios', icon: 'bi-file-earmark-bar-graph' },

@@ -1,7 +1,6 @@
 ﻿<pix-dashboard-hero title="Pagamentos">
     <a class="btn" routerLink="/transacoes" [queryParams]="{...period.period(),tipoTransacao:'pagamento'}">Consultar transações</a>
-    <a class="btn secondary" routerLink="/inteligencia" [queryParams]="period.period()">Inteligência transacional</a>
-    @if (landing().path !== '/transacoes' && landing().path !== '/inteligencia') {
+    @if (landing().path !== '/transacoes') {
       <a class="btn secondary" [routerLink]="landing().path" [queryParams]="period.period()">{{ landing().label }}</a>
     }
 </pix-dashboard-hero>
