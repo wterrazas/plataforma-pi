@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { CanActivateFn, Router, RouterLink, Routes } from '@angular/router';
 import { DataGrid, DataGridRows } from './data-grid';
-import { DashboardHero } from './dashboard-hero';
+import { DashboardHero, DashboardPeriod } from './dashboard-hero';
 import { PixLoading } from './loading';
 import { PixPeriod, Period, issueMessage } from './pix-period';
 import { RequestExchange } from './request-exchange';
@@ -37,6 +37,7 @@ const metrics: {key:Metric;label:string}[] = [
 ];
 
 @Component({
+  providers:[DashboardPeriod],
   selector:'pix-receiving-page',
   imports:[RouterLink,DashboardHero,PixLoading,DataGrid,DataGridRows,RequestExchange,ReceivingTrend],
   templateUrl:'./receiving-page.html',
@@ -57,13 +58,14 @@ export class ReceivingPage {
   readonly faixaDe=input<string>();
   readonly faixaAte=input<string>();
   protected readonly period=inject(PixPeriod);
+  protected readonly dashboard=inject(DashboardPeriod);
   protected readonly title=computed(()=>titles[this.channel()]);
   protected readonly principal=computed(()=>this.channel()==='principal');
   protected readonly refundsReceived=computed(() =>
     this.sample()?.series.reduce((total,bucket) => total + bucket.refundCount,0) ?? 0);
   protected readonly root=computed(()=>'/recebimentos/'+this.channel());
   protected readonly path=computed(()=>this.root().slice(1));
-  protected readonly result=this.period.watch<ReceivingDashboard>(()=>this.path()+'/resumo',()=>this.screen()==='dashboard'?{comparar:1}:null);
+  protected readonly result=this.period.watch<ReceivingDashboard>(()=>this.path()+'/resumo',()=>this.screen()==='dashboard'&&this.dashboard.active()?{comparar:1}:null);
   protected readonly search=linkedSignal(()=>this.busca()??'');
   protected readonly filter=linkedSignal(()=>this.status()??'');
   protected readonly type=linkedSignal(()=>this.tipo()??'');
@@ -137,6 +139,7 @@ export class ReceivingPage {
 
   constructor(){
     effect(()=>{
+      if (this.screen()==='dashboard'&&!this.dashboard.active()) return;
       const channel=this.channel();
       const period=this.period.period();
       try {sessionStorage.setItem(storageKey(channel),JSON.stringify(period));} catch {}
@@ -208,7 +211,7 @@ export class ReceivingPage {
 export const receivingRoutes:Routes=(['principal','secundario'] as const).flatMap(channel=>{
   const prefix='recebimentos/'+channel;
   const route=(path:string,screen:'dashboard'|'detail')=>({
-    path,component:ReceivingPage,canActivate:[useSavedPeriod],runGuardsAndResolvers:'paramsOrQueryParamsChange' as const,
+    path,component:ReceivingPage,canActivate:screen==='detail'?[useSavedPeriod]:[],runGuardsAndResolvers:'paramsOrQueryParamsChange' as const,
     data:{channel,screen},title:titles[channel]+' | Plataforma Pix',
   });
   return [route(prefix,'dashboard'),{

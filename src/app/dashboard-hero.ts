@@ -1,5 +1,16 @@
-import { Component, input } from '@angular/core';
-import { PeriodPicker, QueriedPeriod } from './pix-period';
+import { Component, Injectable, computed, inject, input, signal } from '@angular/core';
+import { Period, PeriodPicker, PixPeriod, QueriedPeriod } from './pix-period';
+
+@Injectable()
+export class DashboardPeriod {
+  private readonly period = inject(PixPeriod);
+  readonly submitted = signal<Period | null>(null);
+  readonly active = computed(() => {
+    const selected = this.submitted(), current = this.period.explicitPeriod();
+    return !!selected && !!current && selected.de === current.de && selected.ate === current.ate
+      && selected.periodo === current.periodo;
+  });
+}
 
 @Component({
   selector: 'pix-dashboard-hero',
@@ -8,8 +19,9 @@ import { PeriodPicker, QueriedPeriod } from './pix-period';
     <section class="card hero">
       <p class="eyebrow">Plataforma Pix</p>
       <h1>{{ title() }}</h1>
-      <pix-period-picker [showTimeZone]="false" />
-      <pix-queried-period />
+      <pix-period-picker [showTimeZone]="false" [initialMode]="dashboard.active()?undefined:'15m'"
+        (applied)="dashboard.submitted.set($event)" />
+      <pix-queried-period [active]="dashboard.active()" />
       <div class="hero-actions"><ng-content /></div>
     </section>
   `,
@@ -31,5 +43,6 @@ import { PeriodPicker, QueriedPeriod } from './pix-period';
   `,
 })
 export class DashboardHero {
+  protected readonly dashboard = inject(DashboardPeriod);
   readonly title = input.required<string>();
 }

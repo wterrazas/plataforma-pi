@@ -17,9 +17,9 @@ export class App {
   protected readonly access = inject(DemoAccess);
   protected readonly profiles = profiles;
   private readonly router = inject(Router);
-  protected readonly sections = [
+  protected readonly sections: {title:string; items:{path:string; title:string; icon:string; independentPeriod?:boolean}[]}[] = [
     { title: 'Visão geral', items: [
-      { path: '/', title: 'Pagamentos', icon: 'bi-speedometer2' },
+      { path: '/', title: 'Pagamentos', icon: 'bi-speedometer2', independentPeriod: true },
       { path: '/recebimentos/principal', title: 'Recebimentos - Canal Principal', icon: 'bi-speedometer2', independentPeriod: true },
       { path: '/recebimentos/secundario', title: 'Recebimentos - Canal Secundário', icon: 'bi-speedometer2', independentPeriod: true },
     ] },

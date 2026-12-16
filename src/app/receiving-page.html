@@ -2,7 +2,7 @@
   <pix-dashboard-hero [title]="title()">
     <a class="btn" [routerLink]="root()+'/transacoes'" [queryParams]="withPeriod()">Consultar recebimentos</a>
   </pix-dashboard-hero>
-  @if (result();as state) {
+  @if (dashboard.active() && result();as state) {
     @if (state.status==='loading') { <pix-loading [activity]="state.activity || 'Consultando recebimentos'" [percent]="state.percent??null" /> }
     @else if (state.status==='error') { <p class="alert info" role="alert">{{ state.message }}</p> }
     @else {

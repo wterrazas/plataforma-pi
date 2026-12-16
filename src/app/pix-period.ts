@@ -136,6 +136,10 @@ export class PixPeriod {
   private readonly query = signal(this.router.routerState.snapshot.root.queryParamMap);
   private readonly lastPaymentPeriod = signal<Period | null>(null);
   readonly paymentPeriod = this.lastPaymentPeriod.asReadonly();
+  readonly explicitPeriod = computed(() => {
+    const query=this.query(), de=query.get('de'), ate=query.get('ate');
+    return de && ate ? {de,ate,periodo:query.get('periodo') ?? 'personalizado'} : null;
+  });
   readonly period = computed<Period>(() => {
     const query = this.query();
     const de = query.get('de'), ate = query.get('ate');
@@ -152,7 +156,7 @@ export class PixPeriod {
           !['principal','secundario'].includes(query.get('tipoTransacao') ?? '') && query.has('de') && query.has('ate')) {
         this.lastPaymentPeriod.set(this.period());
       }
-      if (!query.has('de') && !query.has('ate') && ['/', '/transacoes/'].some(path =>
+      if (!query.has('de') && !query.has('ate') && ['/transacoes/'].some(path =>
         this.router.url.split('?')[0] === path || (path === '/transacoes/' && this.router.url.startsWith(path)))) {
         queueMicrotask(() => {
           if (this.router.url === event.urlAfterRedirects) {
@@ -163,11 +167,11 @@ export class PixPeriod {
     });
   }
 
-  apply(mode: string, start: string, end: string, extra = {}, replaceQuery = false): boolean {
+  apply(mode: string, start: string, end: string, extra = {}, replaceQuery = false): Period | null {
     const period = makePeriod(mode,this.zone,start,end);
-    if (!period) return false;
+    if (!period) return null;
     void this.router.navigate([], {queryParams: {...period,page:null,faixaDe:null,faixaAte:null,...extra},queryParamsHandling:replaceQuery ? 'replace' : 'merge'});
-    return true;
+    return period;
   }
 
   format(instant: string) {
@@ -287,6 +291,7 @@ export class TransactionKindPicker {
   `,
 })
 export class PeriodPicker {
+  readonly applied = output<Period>();
   readonly showTimeZone = input(true);
   readonly disabled = input(false);
   readonly buttonLabel = input('Aplicar');
@@ -313,7 +318,9 @@ export class PeriodPicker {
   protected apply(event: Event): void {
     event.preventDefault();
     if (this.disabled()) return;
-    this.invalid.set(!this.period.apply(this.mode(),this.start(),this.end(),this.extra(),this.replaceQuery()));
+    const applied = this.period.apply(this.mode(),this.start(),this.end(),this.extra(),this.replaceQuery());
+    this.invalid.set(!applied);
+    if (applied) this.applied.emit(applied);
   }
 }
 

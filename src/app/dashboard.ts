@@ -3,7 +3,7 @@ import { Component, ElementRef, computed, effect, inject, linkedSignal, signal, 
 import { PixLoading } from './loading';
 import { RouterLink } from '@angular/router';
 import { ComparisonMetrics, InstitutionRankingRow, PixDashboard, PixPeriod } from './pix-period';
-import { DashboardHero } from './dashboard-hero';
+import { DashboardHero, DashboardPeriod } from './dashboard-hero';
 import { DemoAccess, profileLanding } from './access';
 import { formatBRL } from './transactions';
 
@@ -14,6 +14,7 @@ const axisNumber = new Intl.NumberFormat('pt-BR', {notation:'compact',maximumFra
 const changes = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 1, signDisplay:'exceptZero'});
 
 @Component({
+  providers: [DashboardPeriod],
   imports: [RouterLink, DashboardHero, InitiationChart, PixLoading],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
@@ -22,8 +23,9 @@ export class Overview {
   protected readonly period = inject(PixPeriod);
   private readonly access = inject(DemoAccess);
   protected readonly landing = computed(() => profileLanding[this.access.profile()]);
-  protected readonly result = this.period.watch<PixDashboard>('resumo', () => ({comparar:1}));
-  private readonly current = this.period.watch<PixDashboard>('resumo', () => ({painel:1}));
+  protected readonly dashboard = inject(DashboardPeriod);
+  protected readonly result = this.period.watch<PixDashboard>('resumo', () => this.dashboard.active()?{comparar:1}:null);
+  private readonly current = this.period.watch<PixDashboard>('resumo', () => this.dashboard.active()?{painel:1}:null);
   protected readonly currency = formatBRL;
   protected readonly percent = new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
   protected readonly tabs: readonly {key: Metric; label: string}[] = [
