@@ -1,6 +1,7 @@
 import { periodFrom, previousPeriod, queryReceiving, receivingExchange, stagesPerQuery } from './pix-receiving.mjs';
 import { receivingDashboard, receivingIntelligence, receivingList } from './pix-receiving-dashboard.mjs';
 import { fraudRecords } from './pix-fraud-records.mjs';
+import { integrationDetails, integrationResponse } from './pix-integrations.mjs';
 
 const periodKey = ({start,end}) => start+'/'+end;
 const ttl = 5*60_000;
@@ -35,6 +36,7 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
         onProgress:(completed,activity)=>Object.assign(job,{completed,activity}),
       }).then(result=>{
         job.completed=stagesPerQuery;
+        job.result=result;
         job.activity='Resumo disponível';
         return result;
       }).catch(error=>{
@@ -60,11 +62,19 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
     const [,channel,path]=matched;
     const period=periodFrom(url.searchParams);
     if (!period) return send(res,400,{error:'Informe início e fim ISO 8601 com fuso.'});
+    if (path==='analise' && url.searchParams.get('integracoes')==='1' && url.searchParams.has('grupo')) {
+      const details = integrationDetails(period,channel,url.searchParams);
+      return details ? send(res,200,details) : send(res,404,{error:'Consulta expirada.'});
+    }
     const compare=url.searchParams.get('comparar')==='1';
     const prior=compare?previousPeriod(period):null;
     if (path==='progresso') {
       const jobs=(prior?[period,prior]:[period]).map(window=>jobFor(channel,window));
       const steps=jobs.reduce((sum,job)=>sum+(job?.completed??0),0);
+      if (url.searchParams.get('integracoes')==='1') {
+        return send(res,200,{percent:Math.floor(100*steps/(stagesPerQuery+1)),
+          activity:jobs[0]?.result?.integrationJob?.activity ?? jobs[0]?.activity ?? 'Preparando consulta'});
+      }
       const activities=jobs.map(job=>job?.activity ?? 'Preparando consulta');
       const [current,earlier]=activities;
       const activity=jobs.every(job=>job?.completed===stagesPerQuery)?'Preparando os indicadores':
@@ -81,6 +91,9 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
       }
       const result=await load(channel,period,res);
       if (path==='analise') {
+        if (url.searchParams.get('integracoes')==='1') {
+          return send(res,200,await integrationResponse(result,period,channel,connection));
+        }
         if (url.searchParams.get('observacao')==='1') return send(res,200,fraudRecords(result,channel));
         return send(res,200,result.intelligence ??= receivingIntelligence(result,channel));
       }

@@ -1,0 +1,108 @@
+<section class="card pad">
+  <h1>Integrações</h1>
+  <pix-period-picker [initialMode]="kind() ? undefined : '15m'" [showTimeZone]="false"
+    [disabled]="!choice()" buttonLabel="Buscar" [extra]="{tipoTransacao:choice()}">
+    <pix-transaction-kind-picker [value]="choice()" (changed)="choice.set($event)" />
+  </pix-period-picker>
+  @if (kind()) {
+    <p><strong>Tipo consultado</strong> {{ kindLabel() }}</p>
+    <pix-queried-period />
+  }
+</section>
+
+@if (kind()) {
+  @let state = result();
+  @if (state.status === 'loading') {
+    <pix-loading [activity]="state.activity || 'Preparando consulta'" [percent]="state.percent ?? null" />
+  } @else if (state.status === 'error') {
+    <p class="alert info" role="alert">{{ state.message }}</p>
+  } @else {
+    @if (state.data.issues.length) { <p class="alert info">{{ issue(state.data.issues) }}</p> }
+    @if (state.data.outboundPartial) { <p class="alert info">A leitura das chamadas HTTP de saída foi parcial. Os totais disponíveis podem estar incompletos.</p> }
+    <p class="integration-scope">Indicadores calculados sobre as chamadas vinculadas às jornadas encontradas. Chamadas de entrada compartilhadas por um lote são contadas uma vez.</p>
+    <div class="integration-grid">
+      @for (panel of state.data.panels; track panel.title) {
+        @let max = maximum(panel);
+        <section class="card integration-card">
+          <header><h2>{{ panel.title }}</h2><p>{{ panel.description }}</p></header>
+          <div class="integration-body">
+            @for (row of panel.rows; track row.id) {
+              @if (row.segments; as segments) {
+                <div class="integration-row">
+                  <strong>{{ row.label }}</strong>
+                  <div class="integration-stack" [style.width.%]="100*row.count/max">
+                    @for (segment of segments; track segment.id) {
+                      <button type="button" [attr.data-family]="segment.label" [style.flex-grow]="segment.count"
+                        [attr.aria-label]="row.label + ' · ' + segment.label + ' · ' + segment.count + ' chamadas'"
+                        [title]="segment.label + ' · ' + segment.count"
+                        (click)="open(details,segment.id,row.label+' · '+segment.label,state.data.snapshot)"></button>
+                    }
+                  </div>
+                  <span class="integration-values">
+                    @for (segment of segments; track segment.id) {
+                      <button class="integration-label" type="button" (click)="open(details,segment.id,row.label+' · '+segment.label,state.data.snapshot)">{{ segment.label }} <strong>{{ segment.count | number }}</strong></button>
+                    }
+                  </span>
+                </div>
+              } @else {
+                <button type="button" class="integration-row integration-metric"
+                  (click)="open(details,row.id,row.label,state.data.snapshot)">
+                  <strong>{{ row.label }}</strong>
+                  <span class="integration-track"><span [style.width.%]="100*(row.p95 ?? row.count)/max"></span></span>
+                  <span class="integration-values">
+                    @if (row.p95 !== undefined) { <span>Média <strong>{{ row.mean | number:'1.0-1' }} ms</strong></span><span>P95 <strong>{{ row.p95 | number:'1.0-1' }} ms</strong></span> }
+                    <span>{{ row.count | number }} {{ panel.unit === 'ms' ? 'amostras' : 'registros' }}</span>
+                    @if (row.batches) { <span>{{ row.batches | number }} {{ row.batches === 1 ? 'lote' : 'lotes' }}</span> }
+                  </span>
+                </button>
+              }
+            } @empty {
+              <p role="status">Nenhuma ocorrência com evidência neste período.</p>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  }
+}
+
+<dialog #details class="card pad integration-dialog" aria-labelledby="integration-details-title" (close)="close()">
+  <div class="integration-dialog-header">
+    <h2 id="integration-details-title">{{ selection()?.label }}</h2>
+    <form method="dialog"><button class="btn secondary" autofocus>Fechar</button></form>
+  </div>
+  @if (detail(); as data) {
+    @if (statusEntries(data).length) {
+      <p class="integration-values">@for (code of statusEntries(data); track code[0]) { <span class="badge gray">{{ code[0] }} · {{ code[1] | number }}</span> }</p>
+    }
+    <div class="integration-detail-table">
+      <table>
+        <thead><tr><th scope="col">Operação</th><th scope="col">Data/hora</th><th scope="col">Evidência</th></tr></thead>
+        <tbody>
+          @for (entry of data.entries; track $index) {
+            <tr>
+              <th scope="row"><a [routerLink]="transactionLink(entry.id)" [queryParams]="period.period()" (click)="details.close()">{{ entry.id }}</a></th>
+              <td>{{ entry.at ? period.format(entry.at) : 'Indisponível' }}</td>
+              <td>
+                @if (entry.requestId) { <div><code>{{ entry.requestId }}</code></div> }
+                @if (entry.status) { <div>HTTP {{ entry.status }}</div> }
+                @if (entry.ms != null) { <div>{{ entry.ms | number:'1.0-1' }} ms</div> }
+                @if (entry.attempts) { <div>{{ entry.attempts }} consultas</div> }
+                @if (entry.batch) { <div>Lote {{ entry.batch }} @if (entry.batchSize) { · {{ entry.batchSize }} itens }</div> }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn secondary" [disabled]="page() === 0" (click)="loadPage(page()-1)">Anterior</button>
+      <span>{{ page()*100+1 }}–{{ page()*100+data.entries.length }} de {{ data.total | number }}</span>
+      <button type="button" class="btn secondary" [disabled]="(page()+1)*100 >= data.total" (click)="loadPage(page()+1)">Próxima</button>
+    </div>
+  } @else if (error()) {
+    <p role="alert">{{ error() }}</p>
+  } @else if (selection()) {
+    <pix-loading activity="Carregando registros da integração" />
+  }
+</dialog>

@@ -191,6 +191,7 @@ export async function queryReceiving({channel, period, lookbackMinutes, limit = 
         const elapsed = Number.isFinite(res?.ElapsedMilliseconds) ? Math.max(0,res.ElapsedMilliseconds) : 0;
         robots.push({id,endToEnd:body.endToEndId,validationId,documentId:hit._id,requestId:hit._id,service:robotPath,indexPattern:robotIndex,
           indices:new Set([hit._index]),first:last-elapsed,last,httpStatus:res?.StatusCode,method:req?.Method,
+          loggedDurationMs:Number.isFinite(res?.ElapsedMilliseconds) && res.ElapsedMilliseconds>=0 ? res.ElapsedMilliseconds : undefined,
           result:body.resultado,reason:body.motivo,reasonDetail:body.motivoComplemento,validationTime:body.dtHrValidacao,
           request:req?.BodyString ?? req?.Body,response:res?.BodyString ?? res?.Body,
           url:safeUrl(doc.Uri || (req?.Scheme && req.Host ? req.Scheme+'://'+req.Host+req.Path+(req.QueryString ?? '') : req?.Path))});
@@ -275,6 +276,7 @@ export async function queryReceiving({channel, period, lookbackMinutes, limit = 
       return {eventId,stage,attempt,requestId:event.requestId,documentId:event.documentId,
         service:event.service,result,startedAt:iso(event.first),startMs:event.first-first,durationMs:event.last-event.first,
         loggedDurationMs:event.loggedDurationMs,httpStatus:event.httpStatus,method:event.method,url:event.url,traceId:event.traceId,
+        responseRecorded:event.response != null || event.responseAt != null || event.httpStatus != null,
         indices:[...event.indices],indexPattern:event.indexPattern,diagnostic:event.diagnostic,
         correlation:{kind:'Confirmada',evidence:event.documentId ? 'Notificação com EndToEnd e ID de validação' : 'Vínculo pelo EndToEnd'}};
     });
@@ -289,6 +291,7 @@ export async function queryReceiving({channel, period, lookbackMinutes, limit = 
       jdpiId:creditAttempt?.creditBody?.idReqJdPi,creditId:credit?.creditResponse?.idCreditoSgct,creditTime:credit?.creditResponse?.dtHrCreditoSgct,
       refundCode:body?.codigoDevolucao??body?.creditoDevolucao?.codigoDevolucao,refundReason:body?.motivoDevolucao,
       validationResult:latestValidation?.result,
+      validatedAt:latestValidation ? iso(latestValidation.responseAt ?? latestValidation.last) : null,
       validationReason:latestValidation?.reason,validationReasonDetail:latestValidation?.reasonDetail,
       validationTime:latestValidation?.validationTime,events});
   }

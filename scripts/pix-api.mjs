@@ -2,6 +2,7 @@
 import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs } from './pix-elastic.mjs';
 import { createReceivingHandler } from './pix-receiving-api.mjs';
 import { fraudRecords } from './pix-fraud-records.mjs';
+import { integrationDetails, integrationResponse } from './pix-integrations.mjs';
 import { analyze, institutionRanking, listPage, outcome, paymentIntelligence, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
 
 const env = process.env;
@@ -47,7 +48,8 @@ function load(period, response) {
       const summary = summarize(result.records,period,result.issues,coverage);
       job.completed = queryPixSteps + 1;
       job.activity = 'Resumo calculado';
-      return {...result,summary};
+      job.result = {...result,summary};
+      return job.result;
     })
       .catch(error => {if(cache.get(key)===job) cache.delete(key);throw error;})
       .finally(() => {
@@ -83,6 +85,10 @@ createServer(async (req,res) => {
   if(!['/api/pix/resumo','/api/pix/progresso','/api/pix/analise','/api/pix/transacoes','/api/pix/detalhe','/api/pix/corpos'].includes(path)) return send(res,404,{error:'Rota indisponível.'});
   const period = periodFrom(url.searchParams);
   if(!period) return send(res,400,{error:'Informe início e fim ISO 8601 com fuso. O início deve anteceder o fim.'});
+  if (path.endsWith('/analise') && url.searchParams.get('integracoes')==='1' && url.searchParams.has('grupo')) {
+    const details = integrationDetails(period,'pagamento',url.searchParams);
+    return details ? send(res,200,details) : send(res,404,{error:'Consulta expirada.'});
+  }
   const compare = url.searchParams.get('comparar') === '1';
   const previous = compare ? previousPeriod(period) : null;
   if (path.endsWith('/progresso')) {
@@ -92,6 +98,10 @@ createServer(async (req,res) => {
       return job && job.expires > Date.now() ? job : null;
     });
     const completed = jobs.reduce((sum, job) => sum + (job?.completed ?? 0),0);
+    if (url.searchParams.get('integracoes') === '1') {
+      return send(res,200,{percent:Math.floor(100*completed/(summarySteps+1)),
+        activity:jobs[0]?.result?.integrationJob?.activity ?? jobs[0]?.activity ?? 'Preparando consulta'});
+    }
     const activities = jobs.map(job => job?.activity ?? 'Preparando consulta');
     const [current, prior] = activities;
     const rankingReady = compare && jobs.every(job => job?.completed === summarySteps) && jobs[0].rankingReady;
@@ -123,6 +133,10 @@ createServer(async (req,res) => {
       return send(res,200,{...result.summary,previous:null,institutions:[],diagnostics});
     }
     if(path.endsWith('/analise')) {
+      if (url.searchParams.get('integracoes') === '1') {
+        return send(res,200,await integrationResponse(result,period,'pagamento',
+          {base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH}));
+      }
       if (url.searchParams.get('observacao') === '1') return send(res,200,fraudRecords({...result,period},'pagamento'));
       if (url.searchParams.get('inteligencia') === '1') {
         return send(res,200,result.intelligence ??= paymentIntelligence(result.records,result.issues));

@@ -1,0 +1,25 @@
+.integration-scope { margin-block: 1rem; }
+.integration-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.integration-card { min-width: 0; overflow: hidden; }
+.integration-card header { padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+.integration-card h2, .integration-dialog h2 { margin: 0; font-size: 1.05rem; }
+.integration-card header p { margin: .35rem 0 0; color: var(--muted); }
+.integration-body { padding: .5rem 1.25rem 1rem; max-height: 29rem; overflow: auto; }
+.integration-row { display: grid; gap: .35rem; padding: .65rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.integration-metric { width: 100%; text-align: start; border: 0; border-bottom: 1px solid var(--line); color: inherit; background: transparent; cursor: pointer; }
+.integration-values { display: flex; flex-wrap: wrap; gap: .35rem .8rem; font-size: .8rem; color: var(--muted); }
+.integration-values strong { color: var(--text); }
+.integration-track, .integration-stack { display: flex; min-height: .45rem; border-radius: .25rem; background: var(--bg); }
+.integration-track span { background: var(--primary); border-radius: inherit; }
+.integration-stack button { cursor: pointer; min-width: 0; flex-basis: 0; padding: 0; height: .75rem; border: 0; background: var(--primary); }
+.integration-stack button[data-family="4xx"] { background: #bf761c; }
+.integration-stack button[data-family="5xx"] { background: #bc4154; }
+.integration-stack button[data-family="Sem código"] { background: var(--muted); }
+.integration-label { font: inherit; color: inherit; background: transparent; border: 0; padding: .2rem 0; cursor: pointer; }
+.integration-metric:hover, .integration-label:hover { background: var(--bg); }
+.integration-grid button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.integration-dialog { width: min(55rem,calc(100% - 1.5rem)); max-width: none; max-height: 85dvh; margin: auto; color: var(--text); }
+.integration-dialog::backdrop { background: #0007; }
+.integration-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; overflow-wrap: anywhere; }
+.integration-detail-table { overflow: auto; margin-block: 1rem; }
+@media (max-width: 850px) { .integration-grid { grid-template-columns: minmax(0,1fr); } }

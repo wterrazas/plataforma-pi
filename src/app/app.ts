@@ -25,6 +25,7 @@ export class App {
     ] },
     { title: 'Operações Pix', items: [
       { path: '/transacoes', title: 'Transações', icon: 'bi-arrow-left-right', independentPeriod: true },
+      { path: '/integracoes', title: 'Integrações', icon: 'bi-activity', independentPeriod: true },
     ] },
     { title: 'Risco e segurança', items: [
       { path: '/fraudes', title: 'Fraudes e regras', icon: 'bi-shield-exclamation' },
