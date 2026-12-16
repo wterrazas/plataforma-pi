@@ -1,5 +1,5 @@
 ﻿import { createServer } from 'node:http';
-import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs, readPaymentSteps } from './pix-elastic.mjs';
+import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs } from './pix-elastic.mjs';
 import { createReceivingHandler } from './pix-receiving-api.mjs';
 import { fraudRecords } from './pix-fraud-records.mjs';
 import { analyze, institutionRanking, listPage, outcome, paymentIntelligence, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
@@ -133,18 +133,7 @@ createServer(async (req,res) => {
     }
     const row = result.records.find(row => row.id === url.searchParams.get('id'));
     if(!row) return send(res,404,{error:'Operação não encontrada no período.'});
-    if(path.endsWith('/detalhe')) {
-      const controller = new AbortController();
-      res.once('close', () => controller.abort());
-      const events = row.events.map(event => ({...event,steps:[]}));
-      let issues = result.issues;
-      try {
-        await readPaymentSteps({...period,events,base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH,signal:controller.signal});
-      } catch {
-        issues = [...new Set([...issues,'fonte-parcial'])];
-      }
-      return send(res,200,{row:{...row,events,status:outcome(row)},discover,issues});
-    }
+    if(path.endsWith('/detalhe')) return send(res,200,{row:{...row,status:outcome(row)},discover,issues:result.issues});
     const event = row.events.find(event => event.requestId === url.searchParams.get('requestId') && event.service === url.searchParams.get('service'));
     if (!event) return send(res,404,{error:'Requisição não encontrada na operação.'});
     const controller = new AbortController();

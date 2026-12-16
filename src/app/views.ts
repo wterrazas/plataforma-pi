@@ -7,7 +7,6 @@ import { discoverLink } from './kibana-discover';
 import { RequestExchange } from './request-exchange';
 import { ObservedTransaction, PixParty } from './pix-snapshot';
 import { PixPeriod, PixPage, PixDetail, PeriodPicker, QueriedPeriod, TransactionKindPicker, transactionKind, diagnosticEvidence, diagnosticStages, initiationLabels, issueMessage } from './pix-period';
-import { DemoOperations } from './operations';
 import { financialBadgeClass, formatBRL, formatDate, httpMethodBadgeClass, SyntheticTransactions, TraceEvent } from './transactions';
 
 @Component({
@@ -447,45 +446,6 @@ export class TransactionSearch {
                 </li>
               }
             </ol>
-        <details>
-          <summary>{{ !synthetic() ? 'Registros por RequestId' : 'Requests e responses sintéticos' }}</summary>
-          <div class="actions">
-            <div class="field"><label for="payload-filter">Filtrar trechos pelo Request-ID</label>
-              <input id="payload-filter" #payloadFilter type="search" autocomplete="off" spellcheck="false" (input)="payloadQuery.set(payloadFilter.value)">
-            </div>
-            @if (synthetic()) { <div class="field"><label for="payload-format">Formato</label>
-              <select id="payload-format" #payloadFormat (change)="format.set(payloadFormat.value)">
-                <option value="json">JSON</option><option value="xml">XML</option>
-              </select>
-            </div> }
-          </div>
-          @for (event of payloadEvents(); track event.requestId) {
-            <h3>{{ event.requestId }}</h3>
-            <pre tabindex="0">{{ payload(event) }}</pre>
-          } @empty {
-            <p role="status">Nenhum Request-ID corresponde ao filtro.</p>
-          }
-        </details>
-        <h2>Comparar operações</h2>
-        @if (references(); as referenceState) {
-          @if (!synthetic() && referenceState.status === 'loading') {
-            <pix-loading [activity]="referenceState.activity || 'Consultando operações de referência'" [percent]="referenceState.percent ?? null" />
-          }
-        }
-        <div class="field"><label for="reference">Operação de referência</label>
-          <select id="reference" #reference [disabled]="!synthetic() && references().status === 'loading'" (change)="selected.set(reference.value)">
-            <option value="">Escolha uma operação</option>
-            @for (candidate of comparisons(); track candidate.id) { <option [value]="candidate.id">{{ candidate.id }}</option> }
-          </select>
-        </div>
-        @if (comparison(); as other) {
-          <p><span [class]="badgeClass[item.status]">{{ item.status }}</span> em {{ item.id }} · <span [class]="badgeClass[other.status]">{{ other.status }}</span> em {{ other.id }}.</p>
-          <p>Diferença de valor: <strong>{{ item.amount === null || other.amount === null ? 'Indisponível' : currency.format(item.amount - other.amount) }}</strong></p>
-        }
-        <div class="actions">
-          <button class="btn" (click)="linked.set(operations.createCase(item.id).id)">Vincular evidência ao caso</button>
-          @if (linked()) { <a routerLink="/investigacoes">Abrir {{ linked() }}</a> }
-        </div>
       }
     </section>
   `,
@@ -494,15 +454,11 @@ export class TransactionDetail {
   protected readonly period = inject(PixPeriod);
   private readonly demo = inject(SyntheticTransactions).records;
   protected readonly issue = issueMessage;
-  protected readonly operations = inject(DemoOperations);
   readonly id = input.required<string>();
   protected readonly currency = formatBRL;
   protected readonly badgeClass = financialBadgeClass;
-  protected readonly selected = signal('');
-  protected readonly linked = signal('');
   protected readonly synthetic = computed(() => this.demo.some(item => item.id === this.id()));
   protected readonly detail = this.period.watch<PixDetail>('detalhe', () => this.synthetic() ? null : {id:this.id()});
-  protected readonly references = this.period.watch<PixPage>('transacoes', () => this.synthetic() ? null : {size:100});
   protected readonly record = computed(() => {
     if (this.synthetic()) return this.demo.find(item => item.id === this.id());
     const state = this.detail();
@@ -530,15 +486,6 @@ export class TransactionDetail {
     ['tipoConta', 'Tipo de conta'],
     ['numeroConta', 'Conta'],
   ];
-  protected readonly comparisons = computed(() => {
-    const references = this.references();
-    const rows = this.synthetic() ? this.demo : references.status === 'ready' ? references.data.rows : [];
-    return rows.filter(item => item.id !== this.id());
-  });
-  protected readonly format = signal('json');
-  protected readonly payloadQuery = signal('');
-  protected readonly payloadEvents = computed(() => (this.record()?.events ?? [])
-    .filter(event => event.requestId.toUpperCase().includes(this.payloadQuery().trim().toUpperCase())));
   protected kibanaLink(event: TraceEvent): string | null {
     const state = this.detail();
     return state.status === 'ready' && state.data.discover ? discoverLink(state.data.discover,event) : null;
@@ -567,19 +514,4 @@ export class TransactionDetail {
     }
   }
 
-  protected readonly comparison = computed(() => this.comparisons().find(item => item.id === this.selected()));
-  protected payload(event: TraceEvent): string {
-    if (!this.synthetic()) return JSON.stringify(event.steps ?? [], null, 2);
-    if (this.format() === 'xml') {
-      return `<troca simulada="true">
-  <request id="${event.requestId}" />
-  <response duracaoMs="${event.durationMs}">${event.result}</response>
-</troca>`;
-    }
-    return JSON.stringify({
-      request: { requestId: event.requestId, parentRequestId: event.parentRequestId },
-      response: { result: event.result, elapsedMs: event.durationMs },
-      simulated: true,
-    }, null, 2);
-  }
 }

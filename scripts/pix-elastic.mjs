@@ -39,49 +39,6 @@ export function createStageLogCache() {
   };
 }
 
-function logStep(source) {
-  const name = source.EventId?.Name;
-  return {
-    time: Date.parse(source['@timestamp']),
-    event: /^[A-Za-z][A-Za-z0-9]{0,60}$/.test(name ?? '') ? name :
-      source.HttpMethod ? 'Chamada HTTP interna' : 'Registro interno',
-    ...(Number.isInteger(source.StatusCode) && {httpStatus:source.StatusCode}),
-  };
-}
-
-export async function readPaymentSteps({start, end, events, ...connection}) {
-  const elastic = elasticClient(connection);
-  const indexes = new Map();
-  for (const event of events) {
-    if (!indexes.has(event.indexPattern)) indexes.set(event.indexPattern, new Map());
-    indexes.get(event.indexPattern).set(event.requestId, event);
-  }
-  await readBatches(requestBatches(indexes), async ({index, rows, ids}) => {
-    let page = await elastic('/' + index + '/_search?scroll=2m', {
-      size: 1000, sort: ['_doc'], timeout: '20s',
-      _source: ['@timestamp','RequestId','EventId','HttpMethod','StatusCode'],
-      query: {bool:{filter:[
-        {range:{'@timestamp':{gte:start, lt:end}}},
-        {terms:{'RequestId.keyword':ids}},
-      ]}},
-    });
-    try {
-      while (true) {
-        if (page.timed_out || page._shards?.failed) throw Error('Logs da etapa indisponíveis');
-        for (const {_source:source} of page.hits.hits) rows.get(source.RequestId).steps.push(logStep(source));
-        if (page.hits.hits.length < 1000) break;
-        page = await elastic('/_search/scroll', {scroll:'2m',scroll_id:page._scroll_id});
-      }
-    } finally {
-      if (page._scroll_id) await elastic('/_search/scroll', {scroll_id:[page._scroll_id]}, 'DELETE').catch(() => {});
-    }
-  });
-  for (const event of events) {
-    const first = Date.parse(event.startedAt);
-    event.steps = event.steps.sort((a,b) => a.time - b.time).map(({time,...step}) => ({...step,offsetMs:time-first}));
-  }
-}
-
 function* requestBatches(indexes) {
   for (const [index, rows] of indexes) {
     const ids = [...rows.keys()];
