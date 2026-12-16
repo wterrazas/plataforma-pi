@@ -1,6 +1,5 @@
 import { PixLoading } from './loading';
 import { Component, computed, inject, signal } from '@angular/core';
-import { DemoAccess } from './access';
 import { DemoOperations } from './operations';
 import { SyntheticTransactions } from './transactions';
 
@@ -48,33 +47,4 @@ export class Reports {
     this.operations.queueExport(this.selection() || 'Todos os meses', this.download(), fail);
   }
   protected record(): void { this.operations.record('Exportação CSV sintética'); }
-}
-
-@Component({
-  template: `
-    <section class="card pad">
-      <h1>Administração e auditoria</h1>
-      @if (allowed()) {
-        <h2>Controles demonstrativos</h2>
-        @if (admin()) {
-          <div class="actions"><div class="field"><label for="retention">Retenção dos relatórios</label>
-            <select id="retention" #retention [value]="operations.retention()">
-              <option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option>
-            </select>
-          </div><button class="btn" (click)="operations.setRetention(+retention.value)">Registrar retenção simulada</button></div>
-        }
-        <p>Retenção configurada na sessão: {{ operations.retention() }} dias.</p>
-        <h2>Atividade da sessão</h2>
-        <ol>@for (entry of operations.audit(); track $index) { <li>{{ entry }}</li> }</ol>
-      } @else {
-        <p class="alert info" role="status">Acesso restrito nesta simulação. Selecione Administração ou Auditoria no cabeçalho para consultar a atividade.</p>
-      }
-    </section>
-  `,
-})
-export class Administration {
-  private readonly access = inject(DemoAccess);
-  protected readonly operations = inject(DemoOperations);
-  protected readonly admin = computed(() => this.access.profile() === 'Administração');
-  protected readonly allowed = computed(() => ['Administração', 'Auditoria'].includes(this.access.profile()));
 }

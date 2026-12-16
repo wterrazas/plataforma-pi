@@ -18,6 +18,6 @@ export const profileLanding: Record<Profile, { path: string; label: string }> = 
   'Fraudes': { path: '/fraudes', label: 'Revisar regras e sinais' },
   'Segurança': { path: '/fraudes', label: 'Revisar regras e sinais' },
   'Gestão': { path: '/relatorios', label: 'Consultar relatórios' },
-  'Administração': { path: '/administracao', label: 'Revisar controles' },
-  'Auditoria': { path: '/administracao', label: 'Consultar trilha' },
+  'Administração': { path: '/relatorios', label: 'Consultar relatórios' },
+  'Auditoria': { path: '/relatorios', label: 'Consultar relatórios' },
 };

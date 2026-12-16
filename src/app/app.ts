@@ -31,7 +31,6 @@ export class App {
     ] },
     { title: 'Gestão', items: [
       { path: '/relatorios', title: 'Relatórios', icon: 'bi-file-earmark-bar-graph' },
-      { path: '/administracao', title: 'Administração e auditoria', icon: 'bi-gear' },
     ] },
   ];
 
