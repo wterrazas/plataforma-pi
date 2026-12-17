@@ -1,7 +1,8 @@
 :host { display: block; --chart-total: #2f368e; --chart-settled: #27bc94; --chart-previous: #517eb9; }
 :host-context(body.dark) { --chart-total: var(--primary); --chart-previous: #7bc2fa; }
 .stats .card { margin-top: 0; }
-.stat a { color: var(--primary); text-decoration: underline; text-underline-offset: .15em; }
+.stat a { text-decoration: underline; text-underline-offset: .15em; }
+.stat:not(.stat-primary) a { color: var(--primary); }
 .stat .value { font-variant-numeric: tabular-nums; }
 .stat p { margin: 4px 0 0; font-size: 12px; }
 .liquidation-progress { display: block; width: 100%; height: 9px; }
