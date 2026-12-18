@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { CanActivateFn, Router, RouterLink, Routes } from '@angular/router';
 import { DataGrid, DataGridRows } from './data-grid';
 import { DashboardHero, DashboardPeriod } from './dashboard-hero';
@@ -40,7 +41,7 @@ const metrics: {key:Metric;label:string}[] = [
 @Component({
   providers:[DashboardPeriod],
   selector:'pix-receiving-page',
-  imports:[RouterLink,DashboardHero,PixLoading,DataGrid,DataGridRows,RequestExchange,ReceivingTrend],
+  imports:[RouterLink,DashboardHero,PixLoading,DataGrid,DataGridRows,RequestExchange,ReceivingTrend,NgTemplateOutlet],
   templateUrl:'./receiving-page.html',
   styleUrl:'./receiving-page.css',
 })
@@ -118,24 +119,40 @@ export class ReceivingPage {
       {label:'Período anterior',values:sample?.previous?.series.map(row=>row[key])??rows.map(()=>null),
         samples:sample?.previous?.series.map(row=>row[countKey]),windows:sample?.previous?.series??[],dashed:true}];
   });
-  protected readonly stacked=computed(()=>{
+  protected readonly barCharts=computed(()=>{
     const sample=this.sample();
-    if (!sample) return [];
-    if(this.principal()) return sample.series.map(row=>({
-      label:this.shortDate(row.start,row.end),segments:[
-        {label:'Crédito Pix',count:row.creditCount,value:row.creditValue,tone:'one',filters:{tipo:'credito',evento:'credito',faixaDe:row.start,faixaAte:row.end}},
-        {label:'Devolução recebida',count:row.refundCount,value:row.refundValue,tone:'two',filters:{tipo:'devolucao',evento:'credito',faixaDe:row.start,faixaAte:row.end}},
-      ],
-    }));
-    return sample.waiting.map(row=>({label:row.label,segments:['Sem notificação aceita','Notificado sem crédito','Validação negativa']
-      .map((state,index)=>({label:state,count:row.states[state]??0,value:null,tone:['one','two','three'][index],
-        filters:{espera:row.key,situacao:state}}))}));
+    if (!sample) return null;
+    if (this.principal()) {
+      const charts = [
+        {title:'Créditos recebidos',description:'Identifique os picos de quantidade e valor dos créditos Pix registrados.',label:'Crédito Pix',tone:'one',type:'credito'},
+        {title:'Devoluções recebidas',description:'Identifique os picos de quantidade e valor das devoluções registradas.',label:'Devolução recebida',tone:'refund',type:'devolucao'},
+      ].map(({title,description,label,tone,type})=>({
+        title,description,legend:[{label,tone}],
+        buckets:sample.series.map(row=>({
+          label:this.shortDate(row.start,row.end),
+          segments:[{label,tone,count:type==='credito'?row.creditCount:row.refundCount,
+            value:type==='credito'?row.creditValue:row.refundValue,
+            filters:{tipo:type,evento:'credito',faixaDe:row.start,faixaAte:row.end}}],
+        })),
+      }));
+      return {main:charts[0],refund:charts[1]};
+    }
+    const legend = [
+      {label:'Sem notificação aceita',tone:'one'},{label:'Notificado sem crédito',tone:'two'},{label:'Validação negativa',tone:'three'},
+    ];
+    return {main:{title:'Itens por situação e faixa de espera',
+      description:'Veja há quanto tempo os itens sem crédito registrado entraram e qual foi a última situação observada.',
+      legend,buckets:sample.waiting.map(row=>({label:row.label,segments:legend.map(item=>({
+        ...item,count:row.states[item.label]??0,value:null,filters:{espera:row.key,situacao:item.label},
+      }))}))},refund:null};
   });
-  protected readonly stackMax=computed(()=>Math.max(1,...this.stacked().map(row=>row.segments.reduce((n,s)=>n+s.count,0))));
-  protected readonly hasStackData=computed(()=>this.stacked().some(bucket=>bucket.segments.some(segment=>segment.count)));
-  protected readonly diagnosticDimensions=computed(()=>this.principal()?[
-    ['type','Por tipo de operação'],['stage','Por última etapa registrada'],['institution','Por instituição de origem'],['evidence','Por evidência técnica'],
-  ]:[['batch','Por tamanho do lote'],['stage','Por última etapa registrada'],['reason','Por motivo de validação'],['evidence','Por evidência técnica']]);
+  protected stackCount(bucket:{segments:{count:number}[]}) {
+    return bucket.segments.reduce((sum,segment)=>sum+segment.count,0);
+  }
+  protected stackMax(buckets:{segments:{count:number}[]}[]) {
+    return Math.max(0,...buckets.map(bucket=>this.stackCount(bucket)));
+  }
+  protected readonly diagnosticDimensions=[['batch','Por tamanho do lote'],['stage','Por última etapa registrada'],['reason','Por motivo de validação'],['evidence','Por evidência técnica']];
   protected readonly activeDiagnostic=computed(()=>this.sample()?.diagnostics[this.diagnostic()]);
 
   constructor(){

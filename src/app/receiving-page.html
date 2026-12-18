@@ -27,43 +27,47 @@
             <pix-receiving-trend label="Quantidade de operações por intervalo" [windows]="sample.series" [series]="evolution()" />
           </div>
         </section>
+        @if (barCharts()?.main; as chart) {
+          <ng-container [ngTemplateOutlet]="volumeChart" [ngTemplateOutletContext]="{$implicit:chart}" />
+        }
+        <ng-template #volumeChart let-chart>
+        @let max=stackMax(chart.buckets);
         <section class="card">
           <div class="head chart-heading">
-            <h2>{{ principal()?'Créditos e devoluções recebidas':'Itens por situação e faixa de espera' }}</h2>
-            <p class="chart-description">{{ principal()?'Identifique se os picos de quantidade e valor registrado vieram de créditos Pix ou de devoluções.':'Veja há quanto tempo os itens sem crédito registrado entraram e qual foi a última situação observada.' }}</p>
+            <h2>{{ chart.title }}</h2>
+            <p class="chart-description">{{ chart.description }}</p>
           </div>
           <div class="pad">
             <div class="stack-legend">
-              <span><i class="one"></i>{{ principal()?'Crédito Pix':'Sem notificação aceita' }}</span>
-              <span><i class="two"></i>{{ principal()?'Devolução recebida':'Notificado sem crédito' }}</span>
-              @if (!principal()) { <span><i class="three"></i>Validação negativa</span> }
+              @for (item of chart.legend;track item.label) { <span><i [class]="item.tone"></i>{{ item.label }}</span> }
             </div>
-            @if (hasStackData()) {
+            @if (max) {
               <div class="stacks">
-              @for (bucket of stacked();track $index;let bucketIndex=$index) {
+              @for (bucket of chart.buckets;track $index;let bucketIndex=$index) {
                 <div class="stack-column">
                   <div class="stack">
                     @for (segment of bucket.segments;track segment.label) {
                       @if (segment.count) {
-                        @let share=segment.count / (bucket.segments[0].count + bucket.segments[1].count + (bucket.segments[2]?.count ?? 0));
-                        <a [class]="segment.tone" [style.height.%]="100*segment.count/stackMax()"
+                        @let share=principal()?'':' · '+percent.format(segment.count/stackCount(bucket));
+                        <a [class]="segment.tone" [style.height.%]="100*segment.count/max"
                           [routerLink]="root()+'/transacoes'" [queryParams]="withPeriod(segment.filters)"
-                          [attr.aria-label]="bucket.label+' · '+segment.label+' · '+segment.count+' itens · '+percent.format(share)">
+                          [attr.aria-label]="bucket.label+' · '+segment.label+' · '+segment.count+' itens'+share">
                           <span class="stack-tooltip" aria-hidden="true"><strong>{{ segment.label }}</strong>
-                            {{ bucket.label }} · {{ digits.format(segment.count) }} itens · {{ percent.format(share) }}
+                            {{ bucket.label }} · {{ digits.format(segment.count) }} itens{{ share }}
                             @if (segment.value!==null) { <span>{{ money.format(segment.value) }}</span> }
                           </span>
                         </a>
                       }
                     }
                   </div>
-                  @if (!principal() || bucketIndex % (stacked().length>12?4:stacked().length>6?2:1) === 0) { <small>{{ bucket.label }}</small> }
+                  @if (!principal() || bucketIndex % (chart.buckets.length>12?4:chart.buckets.length>6?2:1) === 0) { <small>{{ bucket.label }}</small> }
                 </div>
               }
               </div>
             } @else { <p role="status">Nenhuma operação para este gráfico no recorte.</p> }
           </div>
         </section>
+        </ng-template>
         @if (principal()) {
           <section class="card">
             <div class="head chart-heading"><h2>Valor registrado por instituição de origem</h2>
@@ -110,16 +114,19 @@
             </div>
           </section>
         }
+        @if (barCharts()?.refund; as chart) {
+          <ng-container [ngTemplateOutlet]="volumeChart" [ngTemplateOutletContext]="{$implicit:chart}" />
+        } @else if (!principal()) {
         <section class="card">
-          <div class="head chart-heading"><h2>{{ principal()?'Diagnóstico do Canal Principal':'Diagnóstico do Canal Secundário por lote' }}</h2>
-            <p class="chart-description">{{ principal()?'Localize onde se concentram os resultados por tipo, etapa, instituição e evidência técnica.':'Identifique se os resultados se concentram em lotes de determinado tamanho, em uma etapa ou em um motivo de validação.' }}</p>
+          <div class="head chart-heading"><h2>Diagnóstico do Canal Secundário por lote</h2>
+            <p class="chart-description">Identifique se os resultados se concentram em lotes de determinado tamanho, em uma etapa ou em um motivo de validação.</p>
           </div>
           <div class="receiving-tabs" role="tablist" aria-label="Resultado do recebimento">
             @for (tab of sample.diagnostics;track tab.status;let i=$index) {
               <button type="button" role="tab" [id]="'receiving-diagnosis-'+i" aria-controls="receiving-diagnosis"
                 [attr.aria-selected]="diagnostic()===i" [tabIndex]="diagnostic()===i?0:-1"
                 (click)="diagnostic.set(i)" (keydown)="tabKey($event,i,sample.diagnostics.length,diagnosticKey)">
-                {{ tab.status || (principal()?'Todas':'Todos os itens') }} <strong>({{ digits.format(tab.total) }})</strong>
+                {{ tab.status || 'Todos os itens' }} <strong>({{ digits.format(tab.total) }})</strong>
               </button>
             }
           </div>
@@ -127,7 +134,7 @@
             @if (activeDiagnostic();as tab) {
               @if (tab.total) {
                 <div class="receiving-diagnostics">
-                  @for (dimension of diagnosticDimensions();track dimension[0]) {
+                  @for (dimension of diagnosticDimensions;track dimension[0]) {
                     <section>
                       <h3>{{ dimension[1] }}</h3>
                       @if (dimension[0]==='evidence') { <small>Um item pode ter mais de uma evidência.</small> }
@@ -150,6 +157,7 @@
             }
           </div>
         </section>
+        }
       </div>
     }
   }
