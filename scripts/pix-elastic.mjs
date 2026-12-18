@@ -212,6 +212,7 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
     let count = 0;
     try {
       if (summary && !summary.accept(page)) return null;
+      if (page.timed_out || page._shards?.failed) issues.add('fonte-parcial');
       while (page.hits.hits.length) {
         const remaining = Math.min(maxDocuments - examined, limit - count);
         const hits = page.hits.hits.slice(0, Math.max(0, remaining));
@@ -224,6 +225,7 @@ export async function queryPix({start, end, base, credentials, timeZone = 'Ameri
           break;
         }
         page = await elastic('/_search/scroll', { scroll: '2m', scroll_id: page._scroll_id });
+        if (page.timed_out || page._shards?.failed) issues.add('fonte-parcial');
       }
     } finally {
       if (page._scroll_id) await elastic('/_search/scroll', { scroll_id: [page._scroll_id] }, 'DELETE').catch(() => {});

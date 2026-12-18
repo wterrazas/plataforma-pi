@@ -1,0 +1,58 @@
+<section class="card pad">
+  <h1>Coleta de logs Pix</h1>
+  <p>Controle a coleta contínua e a carga histórica de cada fluxo.</p>
+  @if (state().mode==='demo') {
+    <p class="alert info" role="status">Modo demonstração. Os controles são simulados nesta tela.</p>
+  }
+  <div class="field" [hidden]="state().mode==='demo'">
+    <label for="ingestion-key">Chave de controle da coleta</label>
+    <input id="ingestion-key" #token type="password" autocomplete="off">
+  </div>
+  @if (error()) { <p class="alert info" role="alert">{{ error() }}</p> }
+</section>
+
+<div class="grid ingestion-cards">
+  @for (flow of state().flows; track flow.codigo) {
+    <section class="card pad">
+      <header class="flow-headers">
+        <h2>{{ labels[flow.codigo] }}</h2>
+        <span class="badge" [class.gray]="!flow.habilitado">{{ flowStatus(flow) }}</span>
+      </header>
+      <dl class="flow-details">
+        <dt>Frequência</dt><dd>{{ flow.intervalo_consulta_segundos / 60 }} min</dd>
+        <dt>Janela por coleta</dt><dd>{{ flow.janela_consulta_minutos }} min</dd>
+        <dt>Histórico desde</dt><dd>{{ flow.historico_desde ? period.format(flow.historico_desde) : 'A definir' }}</dd>
+        <dt>Último sucesso</dt><dd>{{ flow.ultimo_sucesso_em ? period.format(flow.ultimo_sucesso_em) : 'Sem execução' }}</dd>
+        <dt>Próxima consulta</dt><dd>{{ flow.habilitado && flow.proxima_consulta_em ? period.format(flow.proxima_consulta_em) : '—' }}</dd>
+      </dl>
+      <div class="field" [hidden]="flow.habilitado">
+        <label [for]="'history-'+flow.codigo">Início histórico em Belém</label>
+        <input [id]="'history-'+flow.codigo" #history type="datetime-local" step="1">
+      </div>
+      <button type="button" class="btn" [class.secondary]="flow.habilitado"
+        [disabled]="pending()!==null" (click)="toggle(flow,token.value,flow.habilitado?'':history.value)">
+        {{ flow.habilitado ? 'Pausar coleta' : 'Retomar coleta' }}
+      </button>
+    </section>
+  }
+</div>
+
+<section class="card pad">
+  <h2>Execuções recentes</h2>
+  @if (state().runs.length) {
+    <div class="run-table">
+      <table>
+        <thead><tr><th scope="col">Fluxo</th><th scope="col">Fonte</th><th scope="col">Intervalo</th>
+          <th scope="col">Modo</th><th scope="col">Resultado</th><th scope="col">Lidos</th><th scope="col">Novos</th></tr></thead>
+        <tbody>
+          @for (run of state().runs; track $index) {
+            <tr><td>{{ labels[run.codigo] }}</td><td>{{ run.fonte }}</td>
+              <td>{{ period.format(run.inicio) }} até {{ period.format(run.fim) }}</td>
+              <td>{{ run.modo==='historica'?'Histórica':'Contínua' }}</td>
+              <td>{{ runLabels[run.estado] }}</td><td>{{ run.documentos_lidos ?? '—' }}</td><td>{{ run.documentos_novos ?? '—' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else { <p role="status">Nenhuma execução registrada.</p> }
+</section>

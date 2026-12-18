@@ -32,6 +32,7 @@ export class App {
     ] },
     { title: 'Gestão', items: [
       { path: '/relatorios', title: 'Relatórios', icon: 'bi-file-earmark-bar-graph' },
+      { path: '/ingestao', title: 'Coleta de logs Pix', icon: 'bi-activity', independentPeriod: true },
     ] },
   ];
 

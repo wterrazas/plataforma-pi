@@ -7,7 +7,7 @@ const periodKey = ({start,end}) => start+'/'+end;
 const ttl = 5*60_000;
 const budget = {principal:15,secundario:1440};
 
-export function createReceivingHandler({env,maxDocuments,discover,send}) {
+export function createReceivingHandler({env,maxDocuments,discover,send,archiveFetch=()=>fetch}) {
   const caches = {principal:new Map(),secundario:new Map()};
   const connection = {base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH};
   function jobFor(channel,period) {
@@ -33,6 +33,7 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
       const observedAt=Date.now();
       const lifetime=channel==='principal'&&observedAt<Date.parse(period.end)+120_000?5_000:ttl;
       job.promise=queryReceiving({channel,period,lookbackMinutes,observedAt,limit:maxDocuments,signal:controller.signal,...connection,
+        fetcher:archiveFetch(channel),
         onProgress:(completed,activity)=>Object.assign(job,{completed,activity}),
       }).then(result=>{
         job.completed=stagesPerQuery;
@@ -92,7 +93,7 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
       const result=await load(channel,period,res);
       if (path==='analise') {
         if (url.searchParams.get('integracoes')==='1') {
-          return send(res,200,await integrationResponse(result,period,channel,connection));
+          return send(res,200,await integrationResponse(result,period,channel,{...connection,fetcher:archiveFetch(channel)}));
         }
         if (url.searchParams.get('observacao')==='1') return send(res,200,fraudRecords(result,channel));
         return send(res,200,result.intelligence ??= receivingIntelligence(result,channel));
@@ -104,7 +105,7 @@ export function createReceivingHandler({env,maxDocuments,discover,send}) {
       if (path==='detalhe') return send(res,200,{row,discover,issues:result.issues});
       const controller=new AbortController();
       res.once('close',()=>controller.abort());
-      const exchange=await receivingExchange(result,id,url.searchParams.get('eventId'),{...connection,signal:controller.signal});
+      const exchange=await receivingExchange(result,id,url.searchParams.get('eventId'),{...connection,signal:controller.signal,fetcher:archiveFetch(channel)});
       return exchange?send(res,200,exchange):send(res,404,{error:'Etapa não encontrada.'});
     } catch (error) {
       if (error.message==='busy') return send(res,429,{error:'Canal ocupado. Aguarde a consulta atual.'});

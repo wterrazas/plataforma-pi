@@ -3,9 +3,15 @@ import { createStageLogCache, queryPix, queryPixSteps, readHttpClientLogs } from
 import { createReceivingHandler } from './pix-receiving-api.mjs';
 import { fraudRecords } from './pix-fraud-records.mjs';
 import { integrationDetails, integrationResponse } from './pix-integrations.mjs';
+import { createArchive } from './pix-archive.mjs';
+import { sqlArchive } from './pix-archive-sql.mjs';
+import { hybridFetch } from './pix-archive-read.mjs';
 import { analyze, institutionRanking, listPage, outcome, paymentIntelligence, periodFrom, previousPeriod, summarize, transactionDiagnostics } from './pix-period.mjs';
 
 const env = process.env;
+const archiveStore = sqlArchive(env);
+const archive = createArchive({store:archiveStore,env});
+const archiveFetch = flow => hybridFetch(archiveStore,flow,env);
 const maxDocuments = Number(env.PIX_MAX_LOG_DOCUMENTS ?? 750_000);
 if (!Number.isSafeInteger(maxDocuments) || maxDocuments < 1) throw Error('PIX_MAX_LOG_DOCUMENTS deve ser um inteiro positivo.');
 const timeZone = 'America/Belem';
@@ -39,6 +45,7 @@ function load(period, response) {
     job.promise = queryPix({
       ...period, observedAt, timeZone, base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH,
       signal:controller.signal,maxDocuments,stageCache,
+      fetcher:archiveFetch('pagamento'),
       onProgress: (completed, activity) => {
         job.completed = completed;
         job.activity = activity;
@@ -75,9 +82,10 @@ function send(res, code, data) {
   res.end(JSON.stringify(data));
 }
 
-const handleReceiving = createReceivingHandler({env,maxDocuments,discover,send});
+const handleReceiving = createReceivingHandler({env,maxDocuments,discover,send,archiveFetch});
 createServer(async (req,res) => {
   const url = new URL(req.url,'http://localhost');
+  if (url.pathname.startsWith('/api/pix/ingestao')) return archive.handle(req,res,url.pathname,send);
   if (req.method !== 'GET') return send(res,405,{error:'Método indisponível.'});
   const path = url.pathname;
   if (path.startsWith('/api/pix/recebimentos/')) return handleReceiving(url,res);
@@ -135,7 +143,7 @@ createServer(async (req,res) => {
     if(path.endsWith('/analise')) {
       if (url.searchParams.get('integracoes') === '1') {
         return send(res,200,await integrationResponse(result,period,'pagamento',
-          {base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH}));
+          {base:env.PIX_ELASTIC_URL,credentials:env.PIX_ELASTIC_AUTH,fetcher:archiveFetch('pagamento')}));
       }
       if (url.searchParams.get('observacao') === '1') return send(res,200,fraudRecords({...result,period},'pagamento'));
       if (url.searchParams.get('inteligencia') === '1') {
@@ -156,6 +164,7 @@ createServer(async (req,res) => {
     res.once('close', () => controller.abort());
     const calls = await readHttpClientLogs({
       ...period, end:result.confirmation.end, event, base:env.PIX_ELASTIC_URL, credentials:env.PIX_ELASTIC_AUTH, signal:controller.signal,
+      fetcher:archiveFetch('pagamento'),
     });
     return send(res,200,{...result.payloads[event.service+'#'+event.requestId], calls});
   } catch (error) {

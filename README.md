@@ -12,6 +12,31 @@ npm start
 npm run build
 ```
 
+## Coleta de logs Pix
+
+A rota `/#/ingestao` abre em demonstração quando `PIX_SQL_SERVER` está ausente.
+Nesse modo, pausar e retomar altera somente os controles da tela.
+
+Para execução real, aplique `scripts_ddl.sql` e configure na API e no coletor
+`PIX_SQL_SERVER`, `PIX_SQL_USER`, `PIX_SQL_PASSWORD`, `PIX_ELASTIC_URL` e
+`PIX_ELASTIC_AUTH`. Os padrões são porta SQL 1433 e base `bp_sustentar`.
+`PIX_SQL_PORT` e `PIX_SQL_DATABASE` permitem configurar esses valores.
+Use o mesmo `PIX_ELASTIC_CLUSTER_ID` nos dois processos. Na API, configure também
+`PIX_INGEST_CONTROL_TOKEN` para autorizar as ações da tela. Passe segredos
+por variáveis de ambiente, sem incluí-los no repositório.
+
+Suba a API com `npm run pix:api` e o processo independente com
+`npm run pix:collector`. Os fluxos começam pausados. Ao retomar um fluxo,
+a tela permite informar a data inicial do histórico no fuso de Belém.
+O histórico progride por janelas, enquanto a coleta recente busca 15 minutos
+a cada 2 minutos. A tabela de execuções distingue documentos lidos de novos.
+
+A leitura híbrida reaproveita os logs do SQL Server e consulta o Elasticsearch
+para as lacunas. Nesta etapa, os correlacionadores existentes reconstroem
+as jornadas durante a consulta. Os resultados correlacionados ainda não são
+materializados nas tabelas de operação, etapa e lote. A capacidade para
+janelas longas deve ser medida no SQL Server antes de habilitar a carga histórica.
+
 A aplicação usa rotas por fragmento e pode ser servida por hospedagem estática. A biblioteca visual é [modelo-ui](https://github.com/wterrazas/modelo-ui/tree/3e8708fdadf434ce64c13c248387cc1ecc213972). A folha `modelo-ui.css` provém do bloco de estilos de `reference/modelo-banpara-hero-original.html`. A folha do painel provém de `src/andamento.css`.
 
 ## Continuidade
