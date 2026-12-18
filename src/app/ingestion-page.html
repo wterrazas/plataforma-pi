@@ -2,9 +2,9 @@
   <h1>Coleta de logs Pix</h1>
   <p>Controle a coleta contínua e a carga histórica de cada fluxo.</p>
   @if (state().mode==='demo') {
-    <p class="alert info" role="status">Modo demonstração. Os controles são simulados nesta tela.</p>
+    <p class="alert info" role="status">Modo demonstração. Os indicadores usam dados fictícios e os controles são simulados.</p>
   }
-  <div class="field" [hidden]="state().mode==='demo'">
+  <div class="field" [style.display]="state().mode==='demo'?'none':null">
     <label for="ingestion-key">Chave de controle da coleta</label>
     <input id="ingestion-key" #token type="password" autocomplete="off">
   </div>
@@ -14,10 +14,10 @@
 <div class="grid ingestion-cards">
   @for (flow of state().flows; track flow.codigo) {
     <section class="card pad">
-      <header class="flow-headers">
+      <div class="flow-headers">
         <h2>{{ labels[flow.codigo] }}</h2>
         <span class="badge" [class.gray]="!flow.habilitado">{{ flowStatus(flow) }}</span>
-      </header>
+      </div>
       <dl class="flow-details">
         <dt>Frequência</dt><dd>{{ flow.intervalo_consulta_segundos / 60 }} min</dd>
         <dt>Janela por coleta</dt><dd>{{ flow.janela_consulta_minutos }} min</dd>
@@ -25,7 +25,7 @@
         <dt>Último sucesso</dt><dd>{{ flow.ultimo_sucesso_em ? period.format(flow.ultimo_sucesso_em) : 'Sem execução' }}</dd>
         <dt>Próxima consulta</dt><dd>{{ flow.habilitado && flow.proxima_consulta_em ? period.format(flow.proxima_consulta_em) : '—' }}</dd>
       </dl>
-      <div class="field" [hidden]="flow.habilitado">
+      <div class="field" [style.display]="flow.habilitado?'none':null">
         <label [for]="'history-'+flow.codigo">Início histórico em Belém</label>
         <input [id]="'history-'+flow.codigo" #history type="datetime-local" step="1">
       </div>
@@ -36,6 +36,35 @@
     </section>
   }
 </div>
+
+<section aria-labelledby="coverage-title">
+  <h2 id="coverage-title">Andamento e cobertura das coletas</h2>
+  <p>A cobertura exige a leitura completa de todas as fontes do fluxo. A janela recente considera até 24 horas e a carga histórica cobre o trecho anterior.</p>
+  <div class="grid ingestion-cards">
+    @for (flow of state().flows; track flow.codigo) {
+      <section class="card coverage-card">
+        <h3>{{ labels[flow.codigo] }}</h3>
+        <ul class="coverage-list">
+          @for (metric of coverageRows(flow); track metric.label) {
+            <li>
+              <div>
+                <span class="coverage-label">{{ metric.label }}</span>
+                @if (metric.ratio !== null) {
+                  <span class="progress coverage-bar" [class.danger]="metric.danger" role="progressbar"
+                    [attr.aria-label]="labels[flow.codigo]+' · '+metric.label" [attr.aria-valuenow]="metric.ratio*100"
+                    [attr.aria-valuetext]="metric.value+' · '+metric.detail" aria-valuemin="0" aria-valuemax="100">
+                    <span [style.width.%]="metric.ratio*100"></span>
+                  </span>
+                }
+              </div>
+              <div class="coverage-value">{{ metric.value }}<small>{{ metric.detail }}</small></div>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+</section>
 
 <section class="card pad">
   <h2>Execuções recentes</h2>

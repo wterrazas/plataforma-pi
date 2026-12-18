@@ -60,6 +60,22 @@ export function uncovered(start,end,coverage) {
   return gaps;
 }
 
+export function coverageMetrics(flow,history,asOf,spans) {
+  const day = 86_400_000;
+  const historyStart = Date.parse(history);
+  const recentStart = Math.min(asOf,Math.max(asOf-day,Number.isFinite(historyStart)?historyStart:asOf-day));
+  const historyEnd = recentStart;
+  function measure(start,end) {
+    if (!Number.isFinite(start) || start>=end) return null;
+    const missing = sources[flow].flatMap(source=>uncovered(start,end,spans
+      .filter(span=>span.fonte===source)
+      .map(span=>({start:Date.parse(span.inicio),end:Date.parse(span.fim)}))));
+    const covered = uncovered(start,end,missing).reduce((total,span)=>total+span.end-span.start,0);
+    return {totalMs:end-start,coveredMs:covered};
+  }
+  return {history:measure(historyStart,historyEnd),recent:measure(recentStart,asOf)};
+}
+
 async function scan(elastic,path,body,limit,consume) {
   let page = await elastic(path,body);
   let count = 0;
@@ -152,7 +168,11 @@ export function createArchive({store, env, now = Date.now, fetcher = fetch}) {
       const [,flow,action] = match;
       if (!action && req.method==='GET') {
         if (!store) return send(res,200,{mode:'demo',flows:preview,runs:[]});
-        return send(res,200,{mode:'sql',flows:await store.controls(),runs:await store.recent()});
+        const [flows,runs,spans]=await Promise.all([store.controls(),store.recent(),store.coverageSpans()]);
+        const asOf=now();
+        return send(res,200,{mode:'sql',flows:flows.map(item=>({
+          ...item,coverage:coverageMetrics(item.codigo,item.historico_desde,asOf,spans.filter(span=>span.codigo===item.codigo)),
+        })),runs});
       }
       if (!action || req.method!=='POST') return send(res,405,{error:'Método indisponível.'});
       if (!store) return send(res,409,{error:'Configure o SQL Server para controlar a coleta real.'});

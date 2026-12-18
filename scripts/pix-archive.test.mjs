@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createArchive, uncovered } from './pix-archive.mjs';
+import { coverageMetrics, createArchive, uncovered } from './pix-archive.mjs';
 import { compileFilters, hybridFetch } from './pix-archive-read.mjs';
 
 const start=Date.parse('2026-12-18T12:00:00Z');
@@ -10,6 +10,21 @@ const iso=ms=>new Date(ms).toISOString();
 test('a cobertura combina janelas sobrepostas e mantém lacunas reais',()=>{
   assert.deepEqual(uncovered(0,100,[{start:70,end:90},{start:0,end:20},{start:15,end:50}]),
     [{start:50,end:70},{start:90,end:100}]);
+});
+
+test('indicadores contam a interseção das fontes e separam o histórico das últimas 24 horas',()=>{
+  const day=86_400_000;
+  const since=start-2*day;
+  const recent=start-day;
+  const measure=coverageMetrics('principal',iso(since),start,[
+    {fonte:'pix-validacao-api*',inicio:iso(since),fim:iso(start)},
+    {fonte:'pix-registra*',inicio:iso(since+day/2),fim:iso(recent+day/4)},
+    {fonte:'pix-registra*',inicio:iso(recent),fim:iso(recent+day/2)},
+  ]);
+  assert.deepEqual(measure,{
+    history:{totalMs:day,coveredMs:day/2},
+    recent:{totalMs:day,coveredMs:day/2},
+  });
 });
 
 test('o coletor grava janela de 15 minutos e preserva a contagem de novos em um reprocessamento',async ()=>{

@@ -31,6 +31,20 @@ export function sqlArchive(env) {
     recent:()=>query(`SELECT TOP (30) f.codigo,c.inicio,c.fim,c.fonte,e.modo,e.estado,e.documentos_lidos,e.documentos_novos
       FROM plataforma_pi.ingestao_execucao e JOIN plataforma_pi.cobertura c ON c.id=e.cobertura_id
       JOIN plataforma_pi.fluxo f ON f.id=c.fluxo_id ORDER BY e.id DESC`),
+    coverageSpans:()=>query(`WITH ordered AS (
+        SELECT c.fluxo_id,c.fonte,c.inicio,c.fim,c.id,
+          MAX(c.fim) OVER(PARTITION BY c.fluxo_id,c.fonte ORDER BY c.inicio,c.id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous_end
+        FROM plataforma_pi.cobertura c JOIN ${control} i ON i.fluxo_id=c.fluxo_id
+        WHERE c.estado_coleta='completa' AND c.fim>COALESCE(i.historico_desde,DATEADD(day,-1,SYSUTCDATETIME()))
+      ), grouped AS (
+        SELECT *,SUM(CASE WHEN previous_end>=inicio THEN 0 ELSE 1 END)
+          OVER(PARTITION BY fluxo_id,fonte ORDER BY inicio,id ROWS UNBOUNDED PRECEDING) AS island
+        FROM ordered
+      )
+      SELECT f.codigo,g.fonte,MIN(g.inicio) AS inicio,MAX(g.fim) AS fim
+      FROM grouped g JOIN plataforma_pi.fluxo f ON f.id=g.fluxo_id
+      GROUP BY f.codigo,g.fonte,g.island`),
     toggle:(codigo,enabled,from)=>query(`UPDATE ${control} SET habilitado=CONVERT(bit,@enabled),
       historico_desde=COALESCE(CONVERT(datetime2(3),@from,127),historico_desde,
         CASE WHEN @enabled='1' THEN DATEADD(minute,-janela_consulta_minutos,SYSUTCDATETIME()) END),
