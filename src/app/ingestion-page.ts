@@ -23,6 +23,7 @@ interface Run {
   estado:string;
   documentos_lidos?:number;
   documentos_novos?:number;
+  documentos_previstos?:number;
 }
 interface IngestionStatus {mode:'demo'|'sql';flows:Flow[];runs:Run[]}
 const hour=3_600_000;
@@ -33,14 +34,26 @@ const samples:Record<FlowCode,{days:number;historyHours:number;recentHours:numbe
   secundario:{days:14,historyHours:188,recentHours:19.5},
 };
 const demoNow=Date.now();
+function demoRun(codigo:FlowCode,fonte:string,offset:number,modo:string,estado:string,lidos:number,novos:number,previstos?:number):Run {
+  const end=demoNow-offset*60_000;
+  return {codigo,fonte,inicio:new Date(end-900_000).toISOString(),fim:new Date(end).toISOString(),
+    modo,estado,documentos_lidos:lidos,documentos_novos:novos,documentos_previstos:previstos};
+}
 const initial:IngestionStatus={mode:'demo',flows:(Object.keys(transactionKinds) as FlowCode[]).map(codigo=>({
-  codigo,habilitado:false,intervalo_consulta_segundos:120,janela_consulta_minutos:15,
+  codigo,habilitado:codigo==='pagamento',intervalo_consulta_segundos:120,janela_consulta_minutos:15,
+  lease_expira_em:codigo==='pagamento'?new Date(demoNow+day).toISOString():undefined,
   historico_desde:new Date(demoNow-(samples[codigo].days+1)*day).toISOString(),
   coverage:{
     history:{totalMs:samples[codigo].days*day,coveredMs:samples[codigo].historyHours*hour},
     recent:{totalMs:day,coveredMs:samples[codigo].recentHours*hour},
   },
-})),runs:[]};
+})),runs:[
+  demoRun('pagamento','pix-pagamento-instantaneo*',0,'continua','executando',3840,716,6000),
+  demoRun('principal','pix-registra*',2,'continua','concluida',2840,321),
+  demoRun('secundario','pix-validacao-robo*',4,'continua','parcial',640,98),
+  demoRun('pagamento','pix-autorizador*',1860,'historica','concluida',4385,4385),
+  demoRun('principal','pix-validacao-api*',2240,'historica','falha',0,0),
+]};
 
 @Component({
   templateUrl:'./ingestion-page.html',
@@ -73,6 +86,7 @@ export class IngestionPage {
   protected readonly error=signal('');
   protected readonly pending=signal<FlowCode|null>(null);
   private readonly percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1});
+  protected readonly number=new Intl.NumberFormat('pt-BR');
   protected readonly runLabels:Record<string,string>={executando:'Executando',concluida:'Concluída',parcial:'Parcial',falha:'Falha',interrompida:'Interrompida'};
   private loadedReal=false;
   private refreshId=0;
@@ -111,6 +125,19 @@ export class IngestionPage {
     return [row('Carga histórica',history),row('Cobertura recente',recent),row('Tempo sem cobertura',total,true)];
   }
 
+  protected runProgress(run:Run) {
+    const count=run.documentos_lidos ?? 0;
+    const total=run.documentos_previstos;
+    const ratio=total && total>0 ? Math.min(count/total,1) : null;
+    return {ratio,value:ratio===null?'Em andamento':this.percent.format(ratio),
+      detail:total ? this.number.format(count)+' de '+this.number.format(total)+' documentos'
+        : this.number.format(count)+' documentos lidos'};
+  }
+
+  protected activeRun(codigo:FlowCode) {
+    return this.state().runs.find(run=>run.codigo===codigo && run.estado==='executando');
+  }
+
   private async refresh() {
     const id=++this.refreshId;
     try {
@@ -135,8 +162,10 @@ export class IngestionPage {
     this.error.set('');
     if (this.state().mode==='demo') {
       this.state.update(state=>({...state,flows:state.flows.map(item=>item.codigo===flow.codigo
-        ? {...item,habilitado:next,historico_desde:from===null?item.historico_desde:new Date(from).toISOString()}
-        : item)}));
+        ? {...item,habilitado:next,lease_expira_em:undefined,
+          historico_desde:from===null?item.historico_desde:new Date(from).toISOString()}
+        : item),runs:next ? state.runs : state.runs.map(run=>run.codigo===flow.codigo && run.estado==='executando'
+          ? {...run,estado:'interrompida'} : run)}));
       return;
     }
     this.pending.set(flow.codigo);

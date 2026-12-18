@@ -45,6 +45,21 @@
       <section class="card coverage-card">
         <h3>{{ labels[flow.codigo] }}</h3>
         <ul class="coverage-list">
+          @if (activeRun(flow.codigo); as run) {
+            @let progress=runProgress(run);
+            <li>
+              <div>
+                <span class="coverage-label">Coleta em andamento</span>
+                <span class="progress coverage-bar" [class.pix-progress-indeterminate]="progress.ratio===null"
+                  role="progressbar" [attr.aria-label]="labels[flow.codigo]+' · Coleta em andamento'"
+                  [attr.aria-valuenow]="progress.ratio===null?null:progress.ratio*100"
+                  [attr.aria-valuetext]="progress.value+' · '+progress.detail" aria-valuemin="0" aria-valuemax="100">
+                  <span [style.width.%]="progress.ratio===null?null:progress.ratio*100"></span>
+                </span>
+              </div>
+              <div class="coverage-value">{{ progress.value }}<small>{{ progress.detail }}</small></div>
+            </li>
+          }
           @for (metric of coverageRows(flow); track metric.label) {
             <li>
               <div>
@@ -78,7 +93,10 @@
             <tr><td>{{ labels[run.codigo] }}</td><td>{{ run.fonte }}</td>
               <td>{{ period.format(run.inicio) }} até {{ period.format(run.fim) }}</td>
               <td>{{ run.modo==='historica'?'Histórica':'Contínua' }}</td>
-              <td>{{ runLabels[run.estado] }}</td><td>{{ run.documentos_lidos ?? '—' }}</td><td>{{ run.documentos_novos ?? '—' }}</td></tr>
+              <td><span class="badge" [class.blue]="run.estado==='executando'" [class.warn]="run.estado==='parcial'"
+                [class.danger]="run.estado==='falha'" [class.gray]="run.estado==='interrompida'">{{ runLabels[run.estado] }}</span></td>
+              <td>{{ run.documentos_lidos == null ? '—' : number.format(run.documentos_lidos) }}</td>
+              <td>{{ run.documentos_novos == null ? '—' : number.format(run.documentos_novos) }}</td></tr>
           }
         </tbody>
       </table>

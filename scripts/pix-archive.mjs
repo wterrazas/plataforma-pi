@@ -117,7 +117,7 @@ export function createArchive({store, env, now = Date.now, fetcher = fetch}) {
         size:1000,sort:['_doc'],timeout:'20s',_source:fields,
         query:{range:{'@timestamp':{gte:iso(start),lt:iso(end)}}},
       },limit,async hits=>{
-        inserted += await store.write(flow,token,hits.map(prepareLog));
+        inserted += await store.write(flow,token,hits.map(prepareLog),run);
         read += hits.length;
       });
       await store.finish(flow,token,run,'concluida',read,inserted,null);

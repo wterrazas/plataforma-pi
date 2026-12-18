@@ -28,9 +28,11 @@ export function sqlArchive(env) {
   return {
     query,
     controls:()=>query(`SELECT f.codigo,c.* FROM ${control} c JOIN plataforma_pi.fluxo f ON f.id=c.fluxo_id ORDER BY f.id`),
-    recent:()=>query(`SELECT TOP (30) f.codigo,c.inicio,c.fim,c.fonte,e.modo,e.estado,e.documentos_lidos,e.documentos_novos
+    recent:()=>query(`SELECT TOP (30) f.codigo,c.inicio,c.fim,c.fonte,e.modo,
+      CASE WHEN e.estado='executando' AND (i.lease_expira_em IS NULL OR i.lease_expira_em<=SYSUTCDATETIME())
+        THEN 'interrompida' ELSE e.estado END AS estado,e.documentos_lidos,e.documentos_novos
       FROM plataforma_pi.ingestao_execucao e JOIN plataforma_pi.cobertura c ON c.id=e.cobertura_id
-      JOIN plataforma_pi.fluxo f ON f.id=c.fluxo_id ORDER BY e.id DESC`),
+      JOIN plataforma_pi.fluxo f ON f.id=c.fluxo_id JOIN ${control} i ON i.fluxo_id=f.id ORDER BY e.id DESC`),
     coverageSpans:()=>query(`WITH ordered AS (
         SELECT c.fluxo_id,c.fonte,c.inicio,c.fim,c.id,
           MAX(c.fim) OVER(PARTITION BY c.fluxo_id,c.fonte ORDER BY c.inicio,c.id
@@ -80,14 +82,15 @@ export function sqlArchive(env) {
           VALUES(${flow},@source,CONVERT(datetime2(3),@start,127),CONVERT(datetime2(3),@end,127));
           SET @id=SCOPE_IDENTITY();
         END;
-        UPDATE plataforma_pi.ingestao_execucao SET estado='interrompida',encerrado_em=SYSUTCDATETIME()
-          WHERE cobertura_id=@id AND estado='executando';
+        UPDATE e SET estado='interrompida',encerrado_em=SYSUTCDATETIME()
+          FROM plataforma_pi.ingestao_execucao e JOIN plataforma_pi.cobertura c ON c.id=e.cobertura_id
+          WHERE c.fluxo_id=${flow} AND e.estado='executando';
         INSERT INTO plataforma_pi.ingestao_execucao(cobertura_id,modo,estado)
           OUTPUT inserted.id VALUES(@id,@mode,'executando');
       `),{flow:codigo,source,start,end,mode,token});
       return String(run.id);
     },
-    async write(codigo,token,hits) {
+    async write(codigo,token,hits,run) {
       const [row]=await query(transaction(`
         DECLARE @batch TABLE(indice nvarchar(255) COLLATE Latin1_General_100_BIN2,
           doc nvarchar(512) COLLATE Latin1_General_100_BIN2, at datetime2(3), meta nvarchar(max), body nvarchar(max),
@@ -115,8 +118,13 @@ export function sqlArchive(env) {
         JOIN plataforma_pi.fonte_indice f ON f.id=n.fonte JOIN @batch b ON b.indice=f.indice AND b.doc=n.doc
         WHERE b.body<>N'{}';
         UPDATE ${control} SET lease_expira_em=DATEADD(minute,5,SYSUTCDATETIME()) WHERE fluxo_id=${flow};
-        SELECT COUNT(*) AS inserted FROM @new;
-      `),{flow:codigo,token,hits:JSON.stringify(hits),cluster:env.PIX_ELASTIC_CLUSTER_ID || 'pix-elasticsearch',retention:env.PIX_PAYLOAD_RETENTION_DAYS || '90'});
+        DECLARE @inserted int=(SELECT COUNT(*) FROM @new);
+        UPDATE plataforma_pi.ingestao_execucao
+          SET documentos_lidos=COALESCE(documentos_lidos,0)+(SELECT COUNT(*) FROM @batch),
+              documentos_novos=COALESCE(documentos_novos,0)+@inserted
+          WHERE id=CONVERT(bigint,@run) AND estado='executando';
+        SELECT @inserted AS inserted;
+      `),{flow:codigo,token,run:String(run),hits:JSON.stringify(hits),cluster:env.PIX_ELASTIC_CLUSTER_ID || 'pix-elasticsearch',retention:env.PIX_PAYLOAD_RETENTION_DAYS || '90'});
       return row.inserted;
     },
     finish:(codigo,token,run,state,read,inserted,error)=>query(transaction(`
